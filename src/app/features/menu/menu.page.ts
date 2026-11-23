@@ -54,6 +54,7 @@ export class MenuPage implements OnInit {
   protected categoryId: number | null = null;
   protected categoryName = '';
   protected categoryDescription = '';
+  protected categoryAvailableForOrders = true;
 
   protected onSearchChange(value: string): void {
     this.search.set(value);
@@ -116,12 +117,18 @@ export class MenuPage implements OnInit {
   }
 
   protected async saveProduct(): Promise<void> {
+    const categoryId = Number(this.productCategoryId);
+    if (!this.productCategoryId || !this.categories().some((category) => category.id === categoryId)) {
+      this.errorMessage.set('Selecciona una categoría válida para el producto.');
+      return;
+    }
+
     this.saving.set(true);
     this.errorMessage.set('');
     try {
       await this.menuService.saveProduct({
         id: this.productId,
-        category_id: this.productCategoryId ? Number(this.productCategoryId) : null,
+        category_id: categoryId,
         name: this.productName,
         description: this.productDescription,
         price: Number(this.productPrice),
@@ -145,6 +152,7 @@ export class MenuPage implements OnInit {
     this.categoryId = category?.id ?? null;
     this.categoryName = category?.name ?? '';
     this.categoryDescription = category?.description ?? '';
+    this.categoryAvailableForOrders = category?.is_available_for_orders ?? true;
     this.showCategoryForm.set(true);
     this.errorMessage.set('');
   }
@@ -153,7 +161,12 @@ export class MenuPage implements OnInit {
     this.saving.set(true);
     this.errorMessage.set('');
     try {
-      await this.menuService.saveCategory({ id: this.categoryId, name: this.categoryName, description: this.categoryDescription });
+      await this.menuService.saveCategory({
+        id: this.categoryId,
+        name: this.categoryName,
+        description: this.categoryDescription,
+        is_available_for_orders: this.categoryAvailableForOrders,
+      });
       this.showCategoryForm.set(false);
       await this.loadMenu();
     } catch (error) {

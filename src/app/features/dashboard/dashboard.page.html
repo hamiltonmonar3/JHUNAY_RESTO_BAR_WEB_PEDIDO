@@ -277,15 +277,26 @@
         </select>
       </label>
     </div>
-    <div class="chart-legend monthly-chart-legend" aria-label="Series de comparación mensual">
-      <span><i class="legend-sales"></i>Ingresos</span>
-      <span><i class="legend-expenses"></i>Egresos</span>
-      <span><i class="legend-net"></i>Balance neto</span>
+    <div class="chart-legend monthly-chart-legend" role="group" aria-label="Filtrar series de comparación mensual">
+      <button type="button" [class.is-hidden]="!showMonthlyIncomeSeries()" [attr.aria-pressed]="showMonthlyIncomeSeries()"
+        (click)="toggleMonthlyChartSeries('income')" aria-label="Mostrar u ocultar ingresos">
+        <i class="legend-sales"></i>Ingresos
+      </button>
+      <button type="button" [class.is-hidden]="!showMonthlyExpenseSeries()" [attr.aria-pressed]="showMonthlyExpenseSeries()"
+        (click)="toggleMonthlyChartSeries('expenses')" aria-label="Mostrar u ocultar egresos">
+        <i class="legend-expenses"></i>Egresos
+      </button>
+      <button type="button" [class.is-hidden]="!showMonthlyNetSeries()" [attr.aria-pressed]="showMonthlyNetSeries()"
+        (click)="toggleMonthlyChartSeries('net')" aria-label="Mostrar u ocultar balance neto">
+        <i class="legend-net"></i>Balance neto
+      </button>
     </div>
     @if (monthlyComparisonError()) {
       <div class="error-banner" role="alert">{{ monthlyComparisonError() }}</div>
     } @else if (monthlyComparisonLoading()) {
       <div class="chart-loading" role="status">Cargando comparación mensual…</div>
+    } @else if (!showMonthlyIncomeSeries() && !showMonthlyExpenseSeries() && !showMonthlyNetSeries()) {
+      <p class="chart-filter-empty">Marca Ingresos, Egresos o Balance neto para mostrar una serie en el gráfico.</p>
     } @else {
       <div class="chart-scroll">
         <svg class="sales-chart monthly-sales-chart" viewBox="0 0 1000 270" role="img"
@@ -296,19 +307,31 @@
           }
           <line class="chart-gridline chart-zero-line" x1="70" [attr.y1]="monthlyChartZeroY()"
             x2="958" [attr.y2]="monthlyChartZeroY()" />
-          <polyline class="sales-line" [attr.points]="monthlyIncomePath()" />
-          <polyline class="expenses-line" [attr.points]="monthlyExpensesPath()" />
-          <polyline class="net-line" [attr.points]="monthlyNetPath()" />
+          @if (showMonthlyIncomeSeries()) {
+            <polyline class="sales-line" [attr.points]="monthlyIncomePath()" />
+          }
+          @if (showMonthlyExpenseSeries()) {
+            <polyline class="expenses-line" [attr.points]="monthlyExpensesPath()" />
+          }
+          @if (showMonthlyNetSeries()) {
+            <polyline class="net-line" [attr.points]="monthlyNetPath()" />
+          }
           @for (point of monthlyChartPoints(); track point.key) {
-            <circle class="sales-point" [attr.cx]="point.x" [attr.cy]="point.salesY" r="3">
-              <title>{{ point.label }} — ingresos {{ formatCurrency(point.sales) }}</title>
-            </circle>
-            <circle class="expenses-point" [attr.cx]="point.x" [attr.cy]="point.expensesY" r="2.5">
-              <title>{{ point.label }} — egresos {{ formatCurrency(point.expenses) }}</title>
-            </circle>
-            <circle class="net-point" [attr.cx]="point.x" [attr.cy]="point.netY" r="3">
-              <title>{{ point.label }} — balance neto {{ formatCurrency(point.net) }}</title>
-            </circle>
+            @if (showMonthlyIncomeSeries()) {
+              <circle class="sales-point" [attr.cx]="point.x" [attr.cy]="point.salesY" r="3">
+                <title>{{ point.label }} — ingresos {{ formatCurrency(point.sales) }}</title>
+              </circle>
+            }
+            @if (showMonthlyExpenseSeries()) {
+              <circle class="expenses-point" [attr.cx]="point.x" [attr.cy]="point.expensesY" r="2.5">
+                <title>{{ point.label }} — egresos {{ formatCurrency(point.expenses) }}</title>
+              </circle>
+            }
+            @if (showMonthlyNetSeries()) {
+              <circle class="net-point" [attr.cx]="point.x" [attr.cy]="point.netY" r="3">
+                <title>{{ point.label }} — balance neto {{ formatCurrency(point.net) }}</title>
+              </circle>
+            }
             @if (point.showLabel) {
               <text class="chart-x-label" [attr.x]="point.x" y="250">{{ point.label }}</text>
             }

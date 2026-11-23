@@ -7,6 +7,7 @@ export interface SaleRecord {
   payment_method: string | null;
   paid_at: string;
   created_at: string;
+  invoice_requested: boolean;
   customer_name: string | null;
   restaurant_tables: { table_number: number } | { table_number: number }[] | null;
   users: { full_name: string } | { full_name: string }[] | null;
@@ -17,7 +18,21 @@ export interface ServedOrder {
   total_amount: number;
   created_at: string;
   table_id: number | null;
+  invoice_requested: boolean;
   restaurant_tables: { table_number: number } | { table_number: number }[] | null;
+  users: { full_name: string } | { full_name: string }[] | null;
+}
+
+export interface InvoiceRequestedOrder {
+  id: number;
+  status: string;
+  total_amount: number;
+  created_at: string;
+  paid_at: string | null;
+  payment_method: string | null;
+  invoice_requested_at: string | null;
+  invoice_requested: boolean;
+  customer_name: string | null;
   users: { full_name: string } | { full_name: string }[] | null;
 }
 
@@ -51,6 +66,7 @@ export interface CashClosure {
   expected_cash: number;
   counted_cash: number;
   difference: number;
+  requires_manual_review: boolean;
   notes: string | null;
   status: 'abierta' | 'cerrada';
   opened_at: string;
@@ -104,6 +120,52 @@ export interface PaymentCorrectionTender {
   amount: number;
 }
 
+export type OrderInvoiceStatus = 'pendiente' | 'firmada' | 'transmitiendo' | 'en_proceso' | 'autorizada' | 'rechazada' | 'error';
+
+export interface OrderInvoice {
+  id: number;
+  order_id: number;
+  status: OrderInvoiceStatus;
+  buyer_id_type: string;
+  buyer_id_number: string;
+  buyer_name: string;
+  buyer_email: string;
+  buyer_address: string;
+  card_payment_kind: 'credito' | 'debito' | null;
+  requested_at: string;
+  sequence_number: number | null;
+  establishment: string | null;
+  emission_point: string | null;
+  access_key: string | null;
+  authorization_number: string | null;
+  authorized_at: string | null;
+  environment: string | null;
+  signed_xml_path: string | null;
+  authorized_xml_path: string | null;
+  ride_pdf_path: string | null;
+  updated_at: string;
+  sri_messages: { identificador?: string; mensaje?: string; tipo?: string; informacionAdicional?: string }[];
+  error_message: string | null;
+  created_at: string;
+}
+
+export interface OrderInvoiceRequest {
+  orderId: number;
+  buyerIdType: string;
+  buyerIdNumber: string;
+  buyerName: string;
+  buyerEmail: string;
+  buyerAddress: string;
+  cardPaymentKind: 'credito' | 'debito' | null;
+}
+
+export interface OrderInvoiceEmissionResult {
+  invoiceId: number;
+  status: OrderInvoiceStatus;
+  error?: string;
+  messages?: { identificador?: string; mensaje?: string; tipo?: string; informacionAdicional?: string }[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class SalesService {
   private readonly supabase = inject(SupabaseService);
@@ -136,7 +198,7 @@ export class SalesService {
     for (let offset = 0; ; offset += this.pageSize) {
       const { data, error } = await client
         .from('orders')
-        .select('id, total_amount, payment_method, paid_at, created_at, customer_name, restaurant_tables(table_number), users(full_name)')
+        .select('id, total_amount, payment_method, paid_at, created_at, invoice_requested, customer_name, restaurant_tables(table_number), users(full_name)')
         .eq('status', 'pagado')
         .gte('paid_at', startIso)
         .lt('paid_at', endIso)
@@ -189,7 +251,7 @@ export class SalesService {
     for (let offset = 0; ; offset += this.pageSize) {
       const { data, error } = await client
         .from('orders')
-        .select('id, total_amount, created_at, table_id, restaurant_tables(table_number), users(full_name)')
+        .select('id, total_amount, created_at, table_id, invoice_requested, restaurant_tables(table_number), users(full_name)')
         .eq('status', 'servido')
         .order('created_at', { ascending: true })
         .order('id', { ascending: true })
@@ -226,27 +288,57 @@ export class SalesService {
     return orders;
   }
 
-  async recordPayment(orderId: number, method: 'efectivo' | 'tarjeta' | 'transferencia'): Promise<void> {
+  async recordPayment(
+    orderId: number,
+    method: 'efectivo' | 'tarjeta' | 'transferencia',
+    requestInvoice = false,
+  ): Promise<void> {
     const client = this.supabase.client;
     if (!client) throw new Error('Configura Supabase antes de registrar cobros.');
 
     const { error } = await client.rpc('record_order_payment', {
       p_order_id: orderId,
       p_payment_method: method,
+      p_request_invoice: requestInvoice,
     });
     if (error) throw error;
   }
 
-  async recordSplitPayment(orderId: number, groups: SplitPaymentInput[]): Promise<boolean> {
+  async recordSplitPayment(
+    orderId: number,
+    groups: SplitPaymentInput[],
+    requestInvoice = false,
+  ): Promise<boolean> {
     const client = this.supabase.client;
     if (!client) throw new Error('Configura Supabase antes de registrar el cobro.');
 
     const { data, error } = await client.rpc('record_order_split_payment', {
       p_order_id: orderId,
       p_groups: groups,
+      p_request_invoice: requestInvoice,
     });
     if (error) throw error;
     return data === true;
+  }
+
+  async listInvoiceRequestedOrders(): Promise<InvoiceRequestedOrder[]> {
+    const client = this.supabase.client;
+    if (!client) throw new Error('Configura Supabase antes de consultar pedidos con factura solicitada.');
+
+    const orders: InvoiceRequestedOrder[] = [];
+    for (let offset = 0; ; offset += this.pageSize) {
+      const { data, error } = await client
+        .from('orders')
+        .select('id, status, total_amount, created_at, paid_at, payment_method, invoice_requested_at, invoice_requested, customer_name, users(full_name)')
+        .eq('invoice_requested', true)
+        .order('invoice_requested_at', { ascending: false })
+        .range(offset, offset + this.pageSize - 1);
+      if (error) throw error;
+      const page = (data ?? []) as InvoiceRequestedOrder[];
+      orders.push(...page.map((order) => ({ ...order, total_amount: Number(order.total_amount) })));
+      if (page.length < this.pageSize) break;
+    }
+    return orders;
   }
 
   async listPaymentGroups(orderId: number): Promise<OrderPaymentGroup[]> {
@@ -273,6 +365,73 @@ export class SalesService {
         amount: Number(tender.amount),
       })),
     }));
+  }
+
+  async listInvoices(): Promise<OrderInvoice[]> {
+    const client = this.supabase.client;
+    if (!client) throw new Error('Configura Supabase antes de consultar facturas.');
+
+    const invoices: OrderInvoice[] = [];
+    for (let offset = 0; ; offset += this.pageSize) {
+      const { data, error } = await client
+        .from('order_invoices')
+        .select('id, order_id, status, buyer_id_type, buyer_id_number, buyer_name, buyer_email, buyer_address, card_payment_kind, requested_at, sequence_number, establishment, emission_point, access_key, authorization_number, authorized_at, environment, signed_xml_path, authorized_xml_path, ride_pdf_path, sri_messages, error_message, created_at, updated_at')
+        .order('created_at', { ascending: false })
+        .range(offset, offset + this.pageSize - 1);
+      if (error) throw error;
+      const page = (data ?? []) as unknown as OrderInvoice[];
+      invoices.push(...page);
+      if (page.length < this.pageSize) break;
+    }
+    return invoices;
+  }
+
+  async listOrderInvoices(orderId: number): Promise<OrderInvoice[]> {
+    const client = this.supabase.client;
+    if (!client) throw new Error('Configura Supabase antes de consultar las facturas del pedido.');
+
+    const { data, error } = await client
+      .from('order_invoices')
+      .select('id, order_id, status, buyer_id_type, buyer_id_number, buyer_name, buyer_email, buyer_address, card_payment_kind, requested_at, sequence_number, establishment, emission_point, access_key, authorization_number, authorized_at, environment, signed_xml_path, authorized_xml_path, ride_pdf_path, sri_messages, error_message, created_at, updated_at')
+      .eq('order_id', orderId)
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return (data ?? []) as unknown as OrderInvoice[];
+  }
+
+  async emitInvoice(input: OrderInvoiceRequest): Promise<OrderInvoiceEmissionResult> {
+    return this.invokeInvoiceFunction({ action: 'emit', ...input });
+  }
+
+  async saveInvoiceRequest(input: OrderInvoiceRequest): Promise<void> {
+    const client = this.supabase.client;
+    if (!client) throw new Error('Configura Supabase antes de guardar la solicitud de factura.');
+
+    const { error } = await client.rpc('request_order_invoice', {
+      p_order_id: input.orderId,
+      p_buyer_id_type: input.buyerIdType,
+      p_buyer_id_number: input.buyerIdNumber,
+      p_buyer_name: input.buyerName,
+      p_buyer_email: input.buyerEmail,
+      p_buyer_address: input.buyerAddress,
+      p_card_payment_kind: input.cardPaymentKind,
+    });
+    if (error) throw error;
+  }
+
+  async retryInvoice(invoiceId: number): Promise<OrderInvoiceEmissionResult> {
+    return this.invokeInvoiceFunction({ action: 'retry', invoiceId });
+  }
+
+  async invoiceDocumentUrl(path: string): Promise<string> {
+    const client = this.supabase.client;
+    if (!client) throw new Error('Configura Supabase antes de descargar una factura.');
+
+    const { data, error } = await client.storage
+      .from('sri-invoices')
+      .createSignedUrl(path, 60);
+    if (error) throw error;
+    return data.signedUrl;
   }
 
   async correctPaidOrderPayment(orderId: number, tenders: PaymentCorrectionTender[], reason: string): Promise<void> {
@@ -313,7 +472,7 @@ export class SalesService {
     amount: number,
     description: string,
     category: string,
-    expenseDate: string,
+    expenseDateTime: string,
     paymentMethod: 'efectivo' | 'transferencia',
   ): Promise<void> {
     const client = this.supabase.client;
@@ -323,7 +482,7 @@ export class SalesService {
       p_amount: amount,
       p_description: description,
       p_category: category,
-      p_expense_date: expenseDate,
+      p_expense_at: expenseDateTime,
       p_payment_method: paymentMethod,
     });
     if (error) throw error;
@@ -342,7 +501,7 @@ export class SalesService {
     amount: number,
     description: string,
     category: string,
-    expenseDate: string,
+    expenseDateTime: string,
     paymentMethod: 'efectivo' | 'transferencia',
   ): Promise<void> {
     const client = this.supabase.client;
@@ -353,7 +512,7 @@ export class SalesService {
       p_amount: amount,
       p_description: description,
       p_category: category,
-      p_expense_date: expenseDate,
+      p_expense_at: expenseDateTime,
       p_payment_method: paymentMethod,
     });
     if (error) throw error;
@@ -365,7 +524,7 @@ export class SalesService {
 
     const { data, error } = await client
       .from('cash_closures')
-      .select('id, user_id, opening_amount, total_cash_sales, total_card_sales, total_other_sales, total_expenses, additional_cash_income, additional_transfer_income, expected_cash, counted_cash, difference, notes, status, opened_at, closed_at, users(full_name)')
+      .select('id, user_id, opening_amount, total_cash_sales, total_card_sales, total_other_sales, total_expenses, additional_cash_income, additional_transfer_income, expected_cash, counted_cash, difference, requires_manual_review, notes, status, opened_at, closed_at, users(full_name)')
       .eq('status', 'abierta')
       .maybeSingle();
 
@@ -381,7 +540,7 @@ export class SalesService {
     for (let offset = 0; ; offset += this.pageSize) {
       const { data, error } = await client
         .from('cash_closures')
-        .select('id, user_id, opening_amount, total_cash_sales, total_card_sales, total_other_sales, total_expenses, additional_cash_income, additional_transfer_income, expected_cash, counted_cash, difference, notes, status, opened_at, closed_at, users(full_name)')
+        .select('id, user_id, opening_amount, total_cash_sales, total_card_sales, total_other_sales, total_expenses, additional_cash_income, additional_transfer_income, expected_cash, counted_cash, difference, requires_manual_review, notes, status, opened_at, closed_at, users(full_name)')
         .eq('status', 'cerrada')
         .order('closed_at', { ascending: false })
         .range(offset, offset + this.pageSize - 1);
@@ -506,5 +665,35 @@ export class SalesService {
       counted_cash: Number(closure.counted_cash),
       difference: Number(closure.difference),
     };
+  }
+
+  private async invokeInvoiceFunction(
+    body: Record<string, unknown>,
+  ): Promise<OrderInvoiceEmissionResult> {
+    const client = this.supabase.client;
+    if (!client) throw new Error('Configura Supabase antes de emitir una factura.');
+
+    const { data, error } = await client.functions.invoke('sri-invoice', { body });
+    if (error) {
+      const context = error.context;
+      if (context instanceof Response) {
+        let payload: unknown = null;
+        try {
+          payload = await context.clone().json();
+        } catch {
+          payload = null;
+        }
+        if (typeof payload === 'object' && payload !== null
+          && 'error' in payload && typeof payload.error === 'string') {
+          throw new Error(payload.error);
+        }
+      }
+      throw new Error(error.message || 'No se pudo completar la emisión de la factura.');
+    }
+    if (typeof data !== 'object' || data === null
+      || !('invoiceId' in data) || !('status' in data)) {
+      throw new Error('La función de facturación devolvió una respuesta inválida.');
+    }
+    return data as OrderInvoiceEmissionResult;
   }
 }

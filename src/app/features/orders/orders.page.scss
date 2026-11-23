@@ -188,6 +188,10 @@
   cursor: pointer;
 }
 
+.product-row-add-icon {
+  display: none;
+}
+
 .product-row-add:hover:not(:disabled) {
   filter: brightness(1.08);
 }
@@ -486,6 +490,8 @@
 .card-footer {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: space-between;
   padding-top: 12px;
   border-top: 1px solid #302720;
@@ -513,7 +519,12 @@
 .card-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
   gap: 8px;
+
+  > button { white-space: nowrap; }
 
   .print-action {
     min-height: 34px;
@@ -1159,6 +1170,38 @@
   }
 }
 
+.delete-served-modal {
+  box-sizing: border-box;
+  width: min(100%, 460px);
+
+  .error-banner {
+    width: 100%;
+    box-sizing: border-box;
+  }
+}
+
+.delete-key-field {
+  display: grid;
+  width: 100%;
+  gap: 6px;
+  text-align: left;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+
+  input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 42px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+  }
+}
+
 .confirm-icon {
   width: 52px;
   height: 52px;
@@ -1183,6 +1226,11 @@
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
+
+    &:disabled {
+      cursor: wait;
+      opacity: .6;
+    }
   }
 }
 
@@ -1663,11 +1711,22 @@
   }
 
   .product-order-controls {
-    grid-template-columns: 68px minmax(0, 1fr);
+    grid-template-columns: 72px minmax(0, 1fr) 44px;
   }
 
   .product-row-add {
-    grid-column: 1 / -1;
+    width: 44px;
+    padding: 0;
+    border-radius: 10px;
+    font-size: 20px;
+  }
+
+  .product-row-add-icon {
+    display: inline;
+  }
+
+  .product-row-add-label {
+    display: none;
   }
 
   .order-form .form-row {
@@ -1690,6 +1749,14 @@
 }
 
 @media (max-width: 420px) {
+  .product-order-controls {
+    grid-template-columns: 64px minmax(0, 1fr) 42px;
+  }
+
+  .product-row-add {
+    width: 42px;
+  }
+
   .modal-footer {
     flex-direction: column;
     align-items: stretch;

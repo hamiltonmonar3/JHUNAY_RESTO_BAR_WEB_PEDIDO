@@ -18,8 +18,9 @@ export class ProductsService {
 
     const { data, error } = await client
       .from('products')
-      .select('id, category_id, name, description, price, image_url, is_available')
+      .select('id, category_id, name, description, price, image_url, is_available, categories!inner(is_available_for_orders)')
       .eq('is_available', true)
+      .eq('categories.is_available_for_orders', true)
       .order('name');
 
     if (error) throw error;

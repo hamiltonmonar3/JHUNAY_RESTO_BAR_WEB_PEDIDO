@@ -1,2 +1,5 @@
 [functions.login-with-pin]
 verify_jwt = false
+
+[functions.sri-invoice]
+verify_jwt = true

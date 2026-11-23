@@ -1,0 +1,7 @@
+{
+  "imports": {
+    "sri-ec": "npm:sri-ec@0.3.0",
+    "sri-ec/ride": "npm:sri-ec@0.3.0/ride",
+    "pdfkit": "npm:pdfkit@0.19.1"
+  }
+}

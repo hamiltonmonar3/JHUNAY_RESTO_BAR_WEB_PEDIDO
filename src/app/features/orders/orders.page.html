@@ -94,6 +94,13 @@
               {{ printingOrderId() === order.id ? 'Preparando…' : 'Imprimir' }}
             </button>
 
+            @if (order.status === 'servido' && isAdministrator()) {
+            <button class="cancel-action" type="button" (click)="requestDeleteServedOrder(order)"
+              [disabled]="deletingOrderId() === order.id" title="Eliminar pedido servido">
+              Eliminar
+            </button>
+            }
+
             @if (order.status === 'armado') {
             <button class="cancel-action" type="button" (click)="requestCancelOrder(order)" title="Cancelar pedido">
               Cancelar
@@ -113,6 +120,7 @@
       }
     </div>
     }
+
   </section>
 </section>
 
@@ -244,8 +252,10 @@
                       [attr.aria-label]="'Nota de cocina para ' + product.name" />
                   </label>
                   <button class="product-row-add" type="button" (click)="addProductToCart(product)"
-                    [disabled]="!canAddProduct(product.id)">
-                    <span aria-hidden="true">+</span> Agregar
+                    [disabled]="!canAddProduct(product.id)"
+                    [attr.aria-label]="'Agregar ' + product.name + ' al pedido'">
+                    <span class="product-row-add-icon" aria-hidden="true">+</span>
+                    <span class="product-row-add-label">Agregar</span>
                   </button>
                 </div>
               </article>
@@ -459,8 +469,10 @@
                       [attr.aria-label]="'Nota de cocina para ' + product.name" />
                   </label>
                   <button class="product-row-add" type="button" (click)="addDetailItem(order, product)"
-                    [disabled]="!canAddDetailProduct(product.id)">
-                    <span aria-hidden="true">+</span> {{ addingItem() ? 'Agregando…' : 'Agregar' }}
+                    [disabled]="!canAddDetailProduct(product.id)"
+                    [attr.aria-label]="addingItem() ? 'Agregando producto' : 'Agregar ' + product.name + ' al pedido'">
+                    <span class="product-row-add-icon" aria-hidden="true">+</span>
+                    <span class="product-row-add-label">{{ addingItem() ? 'Agregando…' : 'Agregar' }}</span>
                   </button>
                 </div>
               </article>
@@ -569,6 +581,44 @@
       </button>
       <button class="danger-button" type="button" (click)="confirmCancelOrder()">
         Sí, cancelar
+      </button>
+    </div>
+  </section>
+</div>
+}
+
+@if (orderToDelete(); as order) {
+<div class="modal-backdrop confirm-backdrop" (click)="closeDeleteServedOrder()">
+  <section class="confirm-modal delete-served-modal" role="dialog" aria-modal="true"
+    aria-labelledby="delete-served-title" (click)="$event.stopPropagation()">
+    <div class="confirm-icon">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+      </svg>
+    </div>
+    <h3 id="delete-served-title">Eliminar pedido servido</h3>
+    <p>
+      Se eliminará el pedido servido N.° {{ dailyOrderNumber(order) }}.
+      El inventario controlado se devolverá y la mesa se liberará si no tiene otros pedidos activos.
+      Esta acción no se puede deshacer.
+    </p>
+    @if (deleteError()) {
+    <div class="error-banner" role="alert">{{ deleteError() }}</div>
+    }
+    <label class="delete-key-field">
+      <span>Clave de eliminación</span>
+      <input type="password" autocomplete="off" maxlength="72" required
+        [ngModel]="deleteKey()" (ngModelChange)="deleteKey.set($event)"
+        (keydown.enter)="confirmDeleteServedOrder()" aria-label="Clave de eliminación" />
+    </label>
+    <div class="confirm-actions">
+      <button class="secondary-button" type="button" (click)="closeDeleteServedOrder()"
+        [disabled]="deletingOrderId() === order.id">
+        Volver
+      </button>
+      <button class="danger-button" type="button" (click)="confirmDeleteServedOrder()"
+        [disabled]="deletingOrderId() === order.id || !deleteKey()">
+        {{ deletingOrderId() === order.id ? 'Eliminando…' : 'Eliminar pedido' }}
       </button>
     </div>
   </section>

@@ -1,12 +1,15 @@
 import { Component, computed, HostListener, inject, OnDestroy, OnInit, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { FormsModule, NgForm } from '@angular/forms';
 import { AuthService, StaffProfile } from '../../core/auth/auth.service';
-import { CashClosure, CashClosureIncomeEntry, ExpenseRecord, OrderPaymentGroup, PaymentCorrectionTender, SalePaymentMethod, SalesService, SaleRecord, ServedOrder, SplitPaymentInput, SplitTenderSale } from './sales.service';
+import { CashClosure, CashClosureIncomeEntry, ExpenseRecord, InvoiceRequestedOrder, OrderInvoice, OrderInvoiceRequest, OrderInvoiceStatus, OrderPaymentGroup, PaymentCorrectionTender, SalePaymentMethod, SalesService, SaleRecord, ServedOrder, SplitPaymentInput, SplitTenderSale } from './sales.service';
 import { OrderItemDetail, OrdersService } from '../orders/orders.service';
 import { TablePaginationComponent, TablePaginationState } from '../../shared/table-pagination';
 import { roundCurrencyForDisplay } from '../../shared/currency';
 
-type SalesTab = 'ventas' | 'ingresos' | 'egresos' | 'apertura' | 'cierre';
+type SalesTab = 'ventas' | 'facturas' | 'ingresos' | 'egresos' | 'apertura' | 'cierre';
+type InvoiceQueueStatus = 'pendiente_pago' | 'por_solicitar' | OrderInvoiceStatus;
+type InvoiceQueueFilter = 'todos' | 'por_solicitar' | 'pendiente' | 'en_proceso' | 'autorizada' | 'rechazada_error';
+type InvoiceBuyerIdType = '04' | '05' | '06' | '07' | '08';
 type IncomePeriod = 'day' | 'week' | 'month';
 type ExpenseAmountSort = 'none' | 'ascending' | 'descending';
 type ClosureSortKey = 'closed_at' | 'opening_amount' | 'expected_cash' | 'counted_cash' | 'difference' | 'transfer' | 'total' | 'responsible';
@@ -40,6 +43,18 @@ interface SaleDetailHeader {
   status: 'Pagado' | 'Servido';
   location: string;
   waiter: string;
+  invoiceRequested: boolean;
+}
+
+interface InvoiceQueueRow {
+  key: string;
+  orderId: number;
+  requestedAt: string;
+  status: InvoiceQueueStatus;
+  orderStatus: string | null;
+  totalAmount: number;
+  invoice: OrderInvoice | null;
+  requestedOrder: InvoiceRequestedOrder | null;
 }
 
 function firstRelation<T>(relation: T | T[] | null): T | null {
@@ -69,6 +84,17 @@ function businessDateValue(date: Date): string {
   }).formatToParts(date);
   const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
   return `${values['year']}-${values['month']}-${values['day']}`;
+}
+
+function businessTimeValue(date: Date): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Guayaquil',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${values['hour']}:${values['minute']}`;
 }
 
 function businessDayRange(date: Date): { start: string; end: string } {
@@ -117,7 +143,7 @@ function paymentErrorMessage(error: unknown): string {
 
   const response = error as Record<string, unknown>;
   if (response['code'] === 'PGRST202' || response['code'] === '42883') {
-    return 'La función de cobro dividido no está disponible en la base de datos. Aplica la migración 202610131900_split_order_payments.sql.';
+    return 'La función de cobro no está disponible o está desactualizada. Aplica la migración 202611230002_invoice_request_at_payment.sql y vuelve a cargar la página.';
   }
 
   return ['message', 'details', 'hint']
@@ -181,6 +207,11 @@ export class SalesPage implements OnDestroy, OnInit {
   private readonly ordersService = inject(OrdersService);
   private readonly money = new Intl.NumberFormat('es-EC', { style: 'currency', currency: 'USD' });
   private readonly dateTime = new Intl.DateTimeFormat('es-EC', { dateStyle: 'short', timeStyle: 'short' });
+  private readonly businessDateTime = new Intl.DateTimeFormat('es-EC', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone: 'America/Guayaquil',
+  });
   private readonly servedDateFormatter = new Intl.DateTimeFormat('es-EC', { dateStyle: 'short' });
   private readonly servedTimeFormatter = new Intl.DateTimeFormat('es-EC', { hour: 'numeric', minute: '2-digit' });
 
@@ -204,6 +235,113 @@ export class SalesPage implements OnDestroy, OnInit {
   protected readonly detailItems = signal<OrderItemDetail[]>([]);
   protected readonly detailLoading = signal(false);
   protected readonly detailError = signal('');
+  protected readonly detailInvoices = signal<OrderInvoice[]>([]);
+  protected readonly detailInvoiceLoading = signal(false);
+  protected readonly detailInvoiceError = signal('');
+  protected readonly invoiceFormOpen = signal(false);
+  protected readonly invoiceSaving = signal(false);
+  protected readonly invoiceDraftSaving = signal(false);
+  protected readonly invoiceError = signal('');
+  protected readonly invoiceSuccess = signal('');
+  protected readonly invoices = signal<OrderInvoice[]>([]);
+  protected readonly invoiceRequestedOrders = signal<InvoiceRequestedOrder[]>([]);
+  protected readonly invoicesLoading = signal(false);
+  protected readonly invoicesError = signal('');
+  protected readonly invoiceHelpOpen = signal(false);
+  protected readonly invoiceQueueFilter = signal<InvoiceQueueFilter>('todos');
+  protected readonly invoiceDateFrom = signal('');
+  protected readonly invoiceDateTo = signal('');
+  protected readonly invoiceQueueDateError = computed(() =>
+    this.invoiceDateFrom() && this.invoiceDateTo() && this.invoiceDateFrom() > this.invoiceDateTo()
+      ? 'La fecha inicial no puede ser posterior a la fecha final.'
+      : '',
+  );
+  protected readonly invoiceQueueRows = computed<InvoiceQueueRow[]>(() => {
+    const ordersById = new Map(this.invoiceRequestedOrders().map((order) => [order.id, order]));
+    const invoices = this.invoices();
+    const invoicesByOrder = new Map<number, OrderInvoice[]>();
+    for (const invoice of invoices) {
+      const orderInvoices = invoicesByOrder.get(invoice.order_id) ?? [];
+      orderInvoices.push(invoice);
+      invoicesByOrder.set(invoice.order_id, orderInvoices);
+    }
+    const rows: InvoiceQueueRow[] = invoices.map((invoice) => {
+      const order = ordersById.get(invoice.order_id) ?? null;
+      return {
+        key: `invoice-${invoice.id}`,
+        orderId: invoice.order_id,
+        requestedAt: invoice.requested_at || invoice.created_at,
+        status: invoice.status,
+        orderStatus: order?.status ?? null,
+        totalAmount: order?.total_amount ?? 0,
+        invoice,
+        requestedOrder: order,
+      };
+    });
+
+    for (const order of this.invoiceRequestedOrders()) {
+      const orderInvoices = invoicesByOrder.get(order.id) ?? [];
+      const hasAuthorizedInvoice = orderInvoices.some((invoice) => invoice.status === 'autorizada');
+      const hasOutstandingInvoice = orderInvoices.some((invoice) =>
+        ['pendiente', 'firmada', 'transmitiendo', 'en_proceso', 'error'].includes(invoice.status),
+      );
+      if (hasAuthorizedInvoice || hasOutstandingInvoice) continue;
+
+      rows.push({
+        key: `order-${order.id}`,
+        orderId: order.id,
+        requestedAt: order.invoice_requested_at || order.created_at,
+        status: order.status === 'pagado' ? 'por_solicitar' : 'pendiente_pago',
+        orderStatus: order.status,
+        totalAmount: order.total_amount,
+        invoice: null,
+        requestedOrder: order,
+      });
+    }
+
+    return rows.sort((first, second) =>
+      new Date(second.requestedAt).getTime() - new Date(first.requestedAt).getTime(),
+    );
+  });
+  protected readonly dateFilteredInvoiceQueueRows = computed(() => {
+    if (this.invoiceQueueDateError()) return [];
+    const from = this.invoiceDateFrom();
+    const to = this.invoiceDateTo();
+    return this.invoiceQueueRows().filter((row) => {
+      const rowDate = businessDateValue(new Date(row.requestedAt));
+      return (!from || rowDate >= from) && (!to || rowDate <= to);
+    });
+  });
+  protected readonly filteredInvoiceQueueRows = computed(() =>
+    this.dateFilteredInvoiceQueueRows().filter((row) =>
+      this.matchesInvoiceQueueFilter(row.status, this.invoiceQueueFilter()),
+    ),
+  );
+  protected readonly invoiceRequiresCardKind = computed(() => {
+    const order = this.selectedDetail();
+    if (order?.paymentMethod === 'tarjeta') return true;
+    return this.savedPaymentGroups().some((group) =>
+      group.order_payment_tenders.some((tender) => tender.payment_method === 'tarjeta'),
+    );
+  });
+  protected readonly canManageInvoices = computed(() =>
+    ['Administrador', 'Operador'].includes(this.profile()?.role ?? ''),
+  );
+  protected readonly hasPendingInvoice = computed(() =>
+    this.detailInvoices().some((invoice) =>
+      ['pendiente', 'firmada', 'transmitiendo', 'en_proceso'].includes(invoice.status),
+    ),
+  );
+  protected readonly hasAuthorizedInvoice = computed(() =>
+    this.detailInvoices().some((invoice) => invoice.status === 'autorizada'),
+  );
+  protected invoiceBuyerIdType: InvoiceBuyerIdType = '05';
+  protected invoiceBuyerIdNumber = '';
+  protected invoiceBuyerName = '';
+  protected invoiceBuyerEmail = '';
+  protected invoiceBuyerAddress = '';
+  protected invoiceCardPaymentKind: 'credito' | 'debito' | '' = '';
+  protected readonly requestInvoiceWithPayment = signal(false);
   protected readonly paymentDetailError = signal('');
   protected readonly paymentMode = signal(false);
   protected readonly splitPaymentMode = signal(false);
@@ -300,6 +438,7 @@ export class SalesPage implements OnDestroy, OnInit {
   protected readonly deletingExpense = signal<ExpenseRecord | null>(null);
   protected readonly confirmingExpenseDelete = signal(false);
   protected readonly expenseDate = signal(localDateValue(new Date()));
+  protected readonly newExpenseTime = signal(businessTimeValue(new Date()));
   protected readonly newExpensePaymentMethod = signal<'efectivo' | 'transferencia'>('efectivo');
   protected expenseAmountValue = 0;
   protected expenseDescription = '';
@@ -308,11 +447,15 @@ export class SalesPage implements OnDestroy, OnInit {
   protected editExpenseDescription = '';
   protected editExpenseCategory = 'insumos';
   protected editExpenseDate = localDateValue(new Date());
+  protected editExpenseTime = businessTimeValue(new Date());
   protected editExpensePaymentMethod: 'efectivo' | 'transferencia' = 'efectivo';
   protected readonly totalExpenses = computed(() => this.expenses().reduce((total, expense) => total + expense.amount, 0));
 
   protected readonly openClosure = signal<CashClosure | null>(null);
   protected readonly closureHistory = signal<CashClosure[]>([]);
+  protected readonly hasClosureManualReviews = computed(() =>
+    this.closureHistory().some((closure) => closure.requires_manual_review),
+  );
   private readonly closureHistorySearchIndex = computed(() => new Map(this.closureHistory().map((closure) => {
     const searchableValues = [
       closure.closed_at ? this.formatDate(closure.closed_at) : '',
@@ -323,6 +466,7 @@ export class SalesPage implements OnDestroy, OnInit {
       this.formatCurrency(this.closureDifference(closure)),
       this.formatCurrency(closure.total_other_sales),
       this.formatCurrency(this.closureTotalWithTransfer(closure)),
+      closure.requires_manual_review ? 'Revisión manual' : '',
       this.closureAuthorName(closure),
     ];
     return [closure.id, normalizeSearchText(searchableValues.join(' '))] as const;
@@ -404,7 +548,7 @@ export class SalesPage implements OnDestroy, OnInit {
       count: value.orderIds.size
       + (method === 'efectivo' && additionalCashIncome > 0 ? 1 : 0)
       + (method === 'transferencia' && additionalTransferIncome > 0 ? 1 : 0),
-    })).filter((method) => method.count > 0
+    })).filter((method) => method.count > 0 || method.total !== 0
       || (method.method === 'efectivo' && this.openClosure() !== null));
   });
   protected readonly closurePaymentTotal = computed(() =>
@@ -476,6 +620,7 @@ export class SalesPage implements OnDestroy, OnInit {
 
   ngOnInit(): void {
     void this.loadSales();
+    void this.loadInvoices();
     void this.loadCashRegister().then(() => this.loadAdditionalIncome());
     this.refreshTimer = setInterval(() => {
       if (document.visibilityState === 'visible') void this.refreshServedOrders();
@@ -598,6 +743,338 @@ export class SalesPage implements OnDestroy, OnInit {
   protected openAdditionalIncomeTab(): void {
     this.activeTab.set('ingresos');
     void this.loadAdditionalIncome();
+  }
+
+  protected openInvoicesTab(): void {
+    this.activeTab.set('facturas');
+    if (!this.invoicesLoading()) void this.loadInvoices();
+  }
+
+  protected async loadInvoices(): Promise<void> {
+    this.invoicesLoading.set(true);
+    this.invoicesError.set('');
+    try {
+      const [invoices, requestedOrders] = await Promise.all([
+        this.salesService.listInvoices(),
+        this.salesService.listInvoiceRequestedOrders(),
+      ]);
+      this.invoices.set(invoices);
+      this.invoiceRequestedOrders.set(requestedOrders);
+    } catch (error) {
+      this.invoicesError.set(error instanceof Error ? error.message : 'No se pudieron cargar las facturas.');
+    } finally {
+      this.invoicesLoading.set(false);
+    }
+  }
+
+  protected invoiceQueueCount(filter: InvoiceQueueFilter): number {
+    return this.dateFilteredInvoiceQueueRows()
+      .filter((row) => this.matchesInvoiceQueueFilter(row.status, filter))
+      .length;
+  }
+
+  protected invoiceQueueStatusLabel(status: InvoiceQueueStatus): string {
+    if (status === 'pendiente_pago') return 'Pendiente de pago';
+    if (status === 'por_solicitar') return 'Completar datos';
+    return this.invoiceStatusLabel(status);
+  }
+
+  protected invoiceOrderWaiter(order: InvoiceRequestedOrder | null): string {
+    return (order ? firstRelation(order.users)?.full_name : null) || 'Sin asignar';
+  }
+
+  protected onInvoiceDateFromChange(value: string): void {
+    this.invoiceDateFrom.set(value);
+  }
+
+  protected onInvoiceDateToChange(value: string): void {
+    this.invoiceDateTo.set(value);
+  }
+
+  protected clearInvoiceDateFilters(): void {
+    this.invoiceDateFrom.set('');
+    this.invoiceDateTo.set('');
+  }
+
+  protected async openInvoiceQueueOrder(row: InvoiceQueueRow): Promise<void> {
+    const order = row.requestedOrder;
+    if (!order) return;
+
+    if (order.status === 'pagado') {
+      await this.showSaleDetails({
+        id: order.id,
+        total_amount: order.total_amount,
+        payment_method: order.payment_method,
+        paid_at: order.paid_at || row.requestedAt,
+        created_at: order.created_at,
+        invoice_requested: true,
+        customer_name: null,
+        restaurant_tables: null,
+        users: null,
+      });
+    } else if (order.status === 'servido') {
+      await this.showServedDetails({
+        id: order.id,
+        total_amount: order.total_amount,
+        created_at: order.created_at,
+        table_id: null,
+        invoice_requested: true,
+        restaurant_tables: null,
+        users: null,
+      });
+    }
+  }
+
+  protected async openInvoiceRequestDetails(row: InvoiceQueueRow): Promise<void> {
+    const invoice = row.invoice;
+    if (!invoice || !row.requestedOrder || !this.isInvoiceRequestEditable(invoice)) return;
+
+    const buyerIdType = invoice.buyer_id_type;
+    if (buyerIdType !== '04' && buyerIdType !== '05' && buyerIdType !== '06'
+      && buyerIdType !== '07' && buyerIdType !== '08') {
+      this.invoicesError.set('No se reconoce el tipo de identificación de esta solicitud.');
+      return;
+    }
+
+    await this.openInvoiceQueueOrder(row);
+    if (this.selectedDetail()?.id !== invoice.order_id) return;
+
+    this.invoiceBuyerIdType = buyerIdType;
+    this.invoiceBuyerIdNumber = invoice.buyer_id_number;
+    this.invoiceBuyerName = invoice.buyer_name;
+    this.invoiceBuyerEmail = invoice.buyer_email;
+    this.invoiceBuyerAddress = invoice.buyer_address;
+    this.invoiceCardPaymentKind = invoice.card_payment_kind ?? '';
+    this.invoiceError.set('');
+    this.invoiceSuccess.set('');
+    this.invoiceFormOpen.set(true);
+  }
+
+  private matchesInvoiceQueueFilter(
+    status: InvoiceQueueStatus,
+    filter: InvoiceQueueFilter,
+  ): boolean {
+    if (filter === 'todos') return true;
+    if (filter === 'en_proceso') {
+      return ['firmada', 'transmitiendo', 'en_proceso'].includes(status);
+    }
+    if (filter === 'rechazada_error') return status === 'rechazada' || status === 'error';
+    return status === filter;
+  }
+
+  protected invoiceStatusLabel(status: OrderInvoiceStatus): string {
+    const labels: Record<OrderInvoiceStatus, string> = {
+      pendiente: 'Pendiente',
+      firmada: 'Firmada',
+      transmitiendo: 'Enviando al SRI',
+      en_proceso: 'En proceso SRI',
+      autorizada: 'Autorizada',
+      rechazada: 'Rechazada',
+      error: 'Error',
+    };
+    return labels[status];
+  }
+
+  protected invoiceNumber(invoice: OrderInvoice): string {
+    if (!invoice.sequence_number) return 'Sin secuencial';
+    const establishment = invoice.establishment ?? '---';
+    const point = invoice.emission_point ?? '---';
+    return `${establishment}-${point}-${String(invoice.sequence_number).padStart(9, '0')}`;
+  }
+
+  protected invoiceEnvironmentLabel(invoice: OrderInvoice): string {
+    if (invoice.environment === '1') return 'Pruebas SRI · sin validez tributaria';
+    if (invoice.environment === '2') return 'Producción SRI';
+    return 'Se asignará al emitir';
+  }
+
+  protected invoiceBuyerTypeLabel(type: string): string {
+    const labels: Record<string, string> = {
+      '04': 'RUC',
+      '05': 'Cédula',
+      '06': 'Pasaporte',
+      '07': 'Consumidor final',
+      '08': 'Identificación del exterior',
+    };
+    return labels[type] ?? type;
+  }
+
+  protected onInvoiceBuyerIdTypeChange(value: InvoiceBuyerIdType): void {
+    this.invoiceBuyerIdType = value;
+    this.invoiceBuyerIdNumber = value === '07' ? '9999999999999' : '';
+    this.invoiceBuyerName = value === '07' ? 'CONSUMIDOR FINAL' : '';
+  }
+
+  protected startInvoiceRequest(): void {
+    const order = this.selectedDetail();
+    if (!order || order.status !== 'Pagado' || !this.canManageInvoices() || this.hasPendingInvoice()) return;
+    this.invoiceBuyerIdType = '05';
+    this.invoiceBuyerIdNumber = '';
+    this.invoiceBuyerName = '';
+    this.invoiceBuyerEmail = '';
+    this.invoiceBuyerAddress = '';
+    this.invoiceCardPaymentKind = '';
+    this.invoiceError.set('');
+    this.invoiceSuccess.set('');
+    this.invoiceFormOpen.set(true);
+  }
+
+  protected async submitInvoiceRequest(): Promise<void> {
+    await this.processInvoiceRequest('emit');
+  }
+
+  protected async saveInvoiceRequestForLater(form: NgForm): Promise<void> {
+    if (form.invalid) {
+      form.control.markAllAsTouched();
+      this.invoiceError.set('Completa los campos obligatorios con datos válidos antes de guardar.');
+      return;
+    }
+    await this.processInvoiceRequest('save');
+  }
+
+  private async processInvoiceRequest(mode: 'emit' | 'save'): Promise<void> {
+    const order = this.selectedDetail();
+    if (!order || order.status !== 'Pagado' || this.invoiceSaving()) return;
+    if (!this.validateInvoiceRequest(order)) return;
+
+    const request = this.createInvoiceRequest(order);
+    this.invoiceSaving.set(true);
+    this.invoiceDraftSaving.set(mode === 'save');
+    this.invoiceError.set('');
+    this.invoiceSuccess.set('');
+    try {
+      if (mode === 'save') {
+        await this.salesService.saveInvoiceRequest(request);
+        this.invoiceFormOpen.set(false);
+        this.invoiceSuccess.set('Datos guardados. Puedes emitir la factura más tarde desde la pestaña Facturas.');
+      } else {
+        const result = await this.salesService.emitInvoice(request);
+        this.invoiceFormOpen.set(false);
+        if (result.error) this.invoiceError.set(result.error);
+        else this.invoiceSuccess.set(this.invoiceResultMessage(result.status));
+      }
+      await this.refreshOrderInvoices(order.id);
+      await this.loadInvoices();
+    } catch (error) {
+      this.invoiceError.set(error instanceof Error
+        ? error.message
+        : mode === 'save'
+          ? 'No se pudo guardar la solicitud de factura.'
+          : 'No se pudo emitir la factura.');
+      await this.refreshOrderInvoices(order.id);
+      await this.loadInvoices();
+    } finally {
+      this.invoiceSaving.set(false);
+      this.invoiceDraftSaving.set(false);
+    }
+  }
+
+  private validateInvoiceRequest(order: SaleDetailHeader): boolean {
+    if (order.paymentMethod === 'mixto' && this.paymentDetailError()) {
+      this.invoiceError.set('No se puede verificar el desglose de pagos mixtos. Recarga el detalle e inténtalo otra vez.');
+      return false;
+    }
+    if (this.invoiceRequiresCardKind() && !this.invoiceCardPaymentKind) {
+      this.invoiceError.set('Selecciona si el pago con tarjeta fue de crédito o débito.');
+      return false;
+    }
+    return true;
+  }
+
+  private createInvoiceRequest(order: SaleDetailHeader): OrderInvoiceRequest {
+    return {
+      orderId: order.id,
+      buyerIdType: this.invoiceBuyerIdType,
+      buyerIdNumber: this.invoiceBuyerIdNumber.trim(),
+      buyerName: this.invoiceBuyerName.trim(),
+      buyerEmail: this.invoiceBuyerEmail.trim(),
+      buyerAddress: this.invoiceBuyerAddress.trim(),
+      cardPaymentKind: this.invoiceRequiresCardKind() ? this.invoiceCardPaymentKind || null : null,
+    };
+  }
+
+  protected async retryInvoice(invoice: OrderInvoice): Promise<void> {
+    this.invoiceSaving.set(true);
+    this.invoicesError.set('');
+    this.invoiceError.set('');
+    this.invoiceSuccess.set('');
+    try {
+      const result = await this.salesService.retryInvoice(invoice.id);
+      await this.loadInvoices();
+      if (this.selectedDetail()?.id === invoice.order_id) {
+        await this.refreshOrderInvoices(invoice.order_id);
+        if (result.error) this.invoiceError.set(result.error);
+        else this.invoiceSuccess.set(this.invoiceResultMessage(result.status));
+      } else if (result.error) {
+        this.invoicesError.set(result.error);
+      } else {
+        this.invoiceSuccess.set(this.invoiceResultMessage(result.status));
+      }
+    } catch (error) {
+      await this.loadInvoices();
+      const message = error instanceof Error ? error.message : 'No se pudo consultar la factura.';
+      if (this.selectedDetail()?.id === invoice.order_id) {
+        await this.refreshOrderInvoices(invoice.order_id);
+        this.invoiceError.set(message);
+      } else {
+        this.invoicesError.set(message);
+      }
+    } finally {
+      this.invoiceSaving.set(false);
+    }
+  }
+
+  protected async openInvoiceDocument(path: string | null): Promise<void> {
+    if (!path) return;
+    try {
+      const url = await this.salesService.invoiceDocumentUrl(path);
+      const fileResponse = await fetch(url);
+      if (!fileResponse.ok) throw new Error('No se pudo descargar el documento de la factura.');
+      const objectUrl = URL.createObjectURL(await fileResponse.blob());
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = path.split('/').at(-1) || 'factura';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (error) {
+      this.invoiceError.set(error instanceof Error ? error.message : 'No se pudo abrir el documento.');
+    }
+  }
+
+  protected isInvoiceRetryable(invoice: OrderInvoice): boolean {
+    return ['pendiente', 'firmada', 'transmitiendo', 'en_proceso', 'error'].includes(invoice.status)
+      || (invoice.status === 'autorizada' && !invoice.ride_pdf_path);
+  }
+
+  protected isInvoiceRequestEditable(invoice: OrderInvoice): boolean {
+    return ['pendiente', 'error'].includes(invoice.status) && !invoice.access_key;
+  }
+
+  protected invoiceRetryLabel(invoice: OrderInvoice): string {
+    if (invoice.status === 'autorizada') return 'Generar RIDE';
+    if (invoice.status === 'en_proceso' || invoice.status === 'transmitiendo') return 'Consultar estado';
+    if (invoice.status === 'pendiente') return 'Emitir factura';
+    return 'Reintentar emisión';
+  }
+
+  private invoiceResultMessage(status: OrderInvoiceStatus): string {
+    if (status === 'autorizada') return 'Factura autorizada por el SRI.';
+    if (status === 'rechazada') return 'El SRI rechazó la factura. Revisa el motivo y corrige los datos antes de crear una nueva.';
+    if (status === 'en_proceso' || status === 'firmada' || status === 'transmitiendo') return 'Comprobante enviado; el SRI aún no confirma la autorización. Puedes consultar su estado desde Facturas.';
+    if (status === 'error') return 'No se pudo completar la emisión. Revisa el mensaje y vuelve a intentar.';
+    return 'Solicitud de factura registrada.';
+  }
+
+  private async refreshOrderInvoices(orderId: number): Promise<void> {
+    this.detailInvoiceLoading.set(true);
+    this.detailInvoiceError.set('');
+    try {
+      this.detailInvoices.set(await this.salesService.listOrderInvoices(orderId));
+    } catch (error) {
+      this.detailInvoiceError.set(error instanceof Error ? error.message : 'No se pudieron cargar las facturas del pedido.');
+    } finally {
+      this.detailInvoiceLoading.set(false);
+    }
   }
 
   protected selectAdditionalIncomePeriod(period: IncomePeriod): void {
@@ -822,14 +1299,24 @@ export class SalesPage implements OnDestroy, OnInit {
     this.paymentError.set('');
     this.splitPaymentNotice.set('');
     try {
-      const completed = await this.salesService.recordSplitPayment(order.id, [this.splitPaymentInput(group)]);
+      const completed = await this.salesService.recordSplitPayment(
+        order.id,
+        [this.splitPaymentInput(group)],
+        this.requestInvoiceWithPayment(),
+      );
       if (completed) {
         this.showPaymentMessage(`Pedido #${order.id} cobrado correctamente.`);
         this.closeDetails();
-        await Promise.all([this.loadSales(), this.loadCashRegister(), this.refreshServedOrders()]);
+        await Promise.all([
+          this.loadSales(),
+          this.loadCashRegister(),
+          this.refreshServedOrders(),
+          this.loadInvoices(),
+        ]);
         return;
       }
 
+      await this.loadInvoices();
       this.paymentGroups.update((groups) => groups.filter((candidate) => candidate.id !== groupId));
       this.splitPaymentNotice.set(`Pago de ${group.payer_name.trim() || 'esta persona'} registrado. Continúa con la siguiente división.`);
       try {
@@ -1095,10 +1582,19 @@ export class SalesPage implements OnDestroy, OnInit {
     this.paymentSaving.set(true);
     this.paymentError.set('');
     try {
-      await this.salesService.recordSplitPayment(order.id, this.paymentGroups().map((group) => this.splitPaymentInput(group)));
+      await this.salesService.recordSplitPayment(
+        order.id,
+        this.paymentGroups().map((group) => this.splitPaymentInput(group)),
+        this.requestInvoiceWithPayment(),
+      );
       this.showPaymentMessage(`Pedido #${order.id} cobrado correctamente.`);
       this.closeDetails();
-      await Promise.all([this.loadSales(), this.loadCashRegister(), this.refreshServedOrders()]);
+      await Promise.all([
+        this.loadSales(),
+        this.loadCashRegister(),
+        this.refreshServedOrders(),
+        this.loadInvoices(),
+      ]);
     } catch (error) {
       this.paymentError.set(paymentErrorMessage(error));
     } finally {
@@ -1174,6 +1670,10 @@ export class SalesPage implements OnDestroy, OnInit {
       this.expenseError.set('Ingresa un monto válido y una descripción para el egreso.');
       return;
     }
+    if (!this.newExpenseTime()) {
+      this.expenseError.set('Selecciona la hora del egreso.');
+      return;
+    }
     this.savingExpense.set(true);
     this.expenseError.set('');
     try {
@@ -1181,7 +1681,7 @@ export class SalesPage implements OnDestroy, OnInit {
         this.expenseAmountValue,
         this.expenseDescription,
         this.expenseCategory,
-        this.expenseDate(),
+        `${this.expenseDate()}T${this.newExpenseTime()}`,
         this.newExpensePaymentMethod(),
       );
       this.expenseAmountValue = 0;
@@ -1226,7 +1726,9 @@ export class SalesPage implements OnDestroy, OnInit {
     this.editExpenseAmount = expense.amount;
     this.editExpenseDescription = expense.description;
     this.editExpenseCategory = expense.category;
-    this.editExpenseDate = businessDateValue(new Date(expense.created_at));
+    const expenseDateTime = new Date(expense.created_at);
+    this.editExpenseDate = businessDateValue(expenseDateTime);
+    this.editExpenseTime = businessTimeValue(expenseDateTime);
     this.editExpensePaymentMethod = expense.payment_method === 'transferencia' ? 'transferencia' : 'efectivo';
     this.expenseError.set('');
     this.editingExpense.set(expense);
@@ -1244,6 +1746,10 @@ export class SalesPage implements OnDestroy, OnInit {
       this.expenseError.set('Ingresa un monto válido y una descripción para el egreso.');
       return;
     }
+    if (!this.editExpenseDate || !this.editExpenseTime) {
+      this.expenseError.set('Selecciona la fecha y hora del egreso.');
+      return;
+    }
 
     this.savingExpenseEdit.set(true);
     this.expenseError.set('');
@@ -1253,7 +1759,7 @@ export class SalesPage implements OnDestroy, OnInit {
         this.editExpenseAmount,
         description,
         this.editExpenseCategory,
-        this.editExpenseDate,
+        `${this.editExpenseDate}T${this.editExpenseTime}`,
         this.editExpensePaymentMethod,
       );
       this.editingExpense.set(null);
@@ -1557,6 +2063,7 @@ export class SalesPage implements OnDestroy, OnInit {
       status: 'Servido',
       location: table ? `Mesa ${table.table_number}` : 'Para llevar',
       waiter: user?.full_name ?? 'Sin asignar',
+      invoiceRequested: order.invoice_requested,
     });
   }
 
@@ -1572,11 +2079,12 @@ export class SalesPage implements OnDestroy, OnInit {
       status: 'Pagado',
       location: table ? `Mesa ${table.table_number}` : 'Para llevar',
       waiter: user?.full_name ?? 'Sin asignar',
+      invoiceRequested: sale.invoice_requested,
     });
   }
 
   protected closeDetails(): void {
-    if (this.paymentCorrectionSaving()) return;
+    if (this.paymentCorrectionSaving() || this.invoiceSaving()) return;
     this.selectedDetail.set(null);
     this.detailItems.set([]);
     this.detailError.set('');
@@ -1592,6 +2100,12 @@ export class SalesPage implements OnDestroy, OnInit {
     this.paymentCorrectionError.set('');
     this.correctionTenders.set([]);
     this.paymentCorrectionReason = '';
+    this.detailInvoices.set([]);
+    this.detailInvoiceError.set('');
+    this.invoiceFormOpen.set(false);
+    this.requestInvoiceWithPayment.set(false);
+    this.invoiceError.set('');
+    this.invoiceSuccess.set('');
   }
 
   protected startPaymentCorrection(): void {
@@ -1766,8 +2280,14 @@ export class SalesPage implements OnDestroy, OnInit {
     this.splitPaymentMode.set(false);
     this.splitPaymentNotice.set('');
     this.paymentGroups.set([]);
+    this.requestInvoiceWithPayment.set(header.invoiceRequested);
     this.paymentError.set('');
     this.savedPaymentGroups.set([]);
+    this.detailInvoices.set([]);
+    this.detailInvoiceError.set('');
+    this.invoiceFormOpen.set(false);
+    this.invoiceError.set('');
+    this.invoiceSuccess.set('');
     this.detailLoading.set(true);
     try {
       const items = await this.ordersService.listItems(header.id);
@@ -1788,6 +2308,10 @@ export class SalesPage implements OnDestroy, OnInit {
           ? `No se pudo cargar el detalle de pagos divididos. Verifica que la migración de pagos divididos esté aplicada. ${error.message}`
           : 'No se pudo cargar el detalle de pagos divididos.',
       );
+    }
+
+    if (header.status === 'Pagado' && this.canManageInvoices()) {
+      await this.refreshOrderInvoices(header.id);
     }
   }
 
@@ -1913,6 +2437,10 @@ export class SalesPage implements OnDestroy, OnInit {
 
   protected formatDate(value: string): string {
     return this.dateTime.format(new Date(value));
+  }
+
+  protected formatExpenseDateTime(value: string): string {
+    return this.businessDateTime.format(new Date(value));
   }
 
   protected locationLabel(order: ServedOrder): string {

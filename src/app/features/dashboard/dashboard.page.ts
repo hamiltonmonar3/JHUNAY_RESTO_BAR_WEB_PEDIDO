@@ -110,6 +110,9 @@ export class DashboardPage implements OnInit {
   protected readonly showIncomeSeries = signal(true);
   protected readonly showExpenseSeries = signal(true);
   protected readonly showNetSeries = signal(true);
+  protected readonly showMonthlyIncomeSeries = signal(true);
+  protected readonly showMonthlyExpenseSeries = signal(true);
+  protected readonly showMonthlyNetSeries = signal(true);
   protected readonly monthlyMonthsBack = signal(6);
   protected readonly monthlyComparison = signal<MonthlyComparisonBucket[]>([]);
   protected readonly monthlyComparisonLoading = signal(false);
@@ -209,9 +212,9 @@ export class DashboardPage implements OnInit {
     }));
   });
   protected readonly monthlyChartValues = computed(() => this.monthlyComparison().flatMap((bucket) => [
-    bucket.sales,
-    bucket.expenses,
-    bucket.net,
+    ...(this.showMonthlyIncomeSeries() ? [bucket.sales] : []),
+    ...(this.showMonthlyExpenseSeries() ? [bucket.expenses] : []),
+    ...(this.showMonthlyNetSeries() ? [bucket.net] : []),
   ]));
   protected readonly monthlyChartMaximum = computed(() => Math.max(1, ...this.monthlyChartValues()));
   protected readonly monthlyChartMinimum = computed(() => Math.min(0, ...this.monthlyChartValues()));
@@ -298,6 +301,12 @@ export class DashboardPage implements OnInit {
     if (series === 'income') this.showIncomeSeries.update((visible) => !visible);
     else if (series === 'expenses') this.showExpenseSeries.update((visible) => !visible);
     else this.showNetSeries.update((visible) => !visible);
+  }
+
+  protected toggleMonthlyChartSeries(series: 'income' | 'expenses' | 'net'): void {
+    if (series === 'income') this.showMonthlyIncomeSeries.update((visible) => !visible);
+    else if (series === 'expenses') this.showMonthlyExpenseSeries.update((visible) => !visible);
+    else this.showMonthlyNetSeries.update((visible) => !visible);
   }
 
   protected formatDate(value: string): string {

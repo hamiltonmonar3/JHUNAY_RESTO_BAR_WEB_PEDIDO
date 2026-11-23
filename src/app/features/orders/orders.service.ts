@@ -281,6 +281,17 @@ export class OrdersService {
     if (error) throw error;
   }
 
+  async deleteServedOrder(orderId: number, key: string): Promise<void> {
+    const client = this.supabase.client;
+    if (!client) throw new Error('Configura Supabase antes de eliminar pedidos.');
+
+    const { error } = await client.rpc('delete_served_order', {
+      p_order_id: orderId,
+      p_key: key,
+    });
+    if (error) throw error;
+  }
+
 async cancelOrder(orderId: number): Promise<void> {
   const client = this.supabase.client;
   if (!client) throw new Error('Configura Supabase antes de cancelar pedidos.');

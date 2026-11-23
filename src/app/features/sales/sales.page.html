@@ -1,11 +1,17 @@
-<section class="sales-page">
+<section class="sales-page" [class.invoice-view-active]="activeTab() === 'facturas'">
   <header
     class="module-heading sales-heading"
     [class.refresh-only]="activeTab() !== 'ventas' && activeTab() !== 'ingresos'"
   >
     <div class="sales-heading-copy">
-      <h1>Ventas</h1>
-      <p>Consulta pagos, egresos y el cierre de caja diario.</p>
+      @if (activeTab() === 'facturas') {
+        <p class="eyebrow">COMPROBANTES ELECTRÓNICOS</p>
+        <h1>Facturas y solicitudes</h1>
+        <p>Gestiona las facturas electrónicas y las solicitudes de facturación.</p>
+      } @else {
+        <h1>Ventas</h1>
+        <p>Consulta pagos, egresos y el cierre de caja diario.</p>
+      }
     </div>
     <div class="heading-actions sales-heading-actions">
       @if (activeTab() === 'ventas' || activeTab() === 'ingresos') {
@@ -61,12 +67,12 @@
         <button
           class="quiet-button"
           type="button"
-          (click)="loadSales()"
-          [disabled]="loading() || refreshingServedOrders()"
-          aria-label="Actualizar ventas"
-          title="Actualizar ventas"
+          (click)="activeTab() === 'facturas' ? loadInvoices() : loadSales()"
+          [disabled]="activeTab() === 'facturas' ? invoicesLoading() : loading() || refreshingServedOrders()"
+          [attr.aria-label]="activeTab() === 'facturas' ? 'Actualizar facturas' : 'Actualizar ventas'"
+          [title]="activeTab() === 'facturas' ? 'Actualizar facturas' : 'Actualizar ventas'"
         >
-          {{ loading() || refreshingServedOrders() ? '…' : '↻' }}
+          {{ (activeTab() === 'facturas' ? invoicesLoading() : loading() || refreshingServedOrders()) ? '…' : '↻' }}
         </button>
       }
     </div>
@@ -81,6 +87,16 @@
       (click)="activeTab.set('ventas')"
     >
       <span class="tab-icon" aria-hidden="true">💳</span>Ventas
+    </button>
+    <button
+      type="button"
+      role="tab"
+      [attr.aria-selected]="activeTab() === 'facturas'"
+      [class.active]="activeTab() === 'facturas'"
+      (click)="openInvoicesTab()"
+    >
+      <span class="tab-icon" aria-hidden="true">🧾</span>Facturas
+      <span class="tab-count">{{ invoicesLoading() ? '…' : invoiceQueueRows().length }}</span>
     </button>
     <button
       type="button"
@@ -439,6 +455,205 @@
     </div>
   }
 
+  @if (activeTab() === 'facturas') {
+    @if (invoicesError()) {
+      <div class="error-banner" role="alert">{{ invoicesError() }}</div>
+    }
+    @if (invoiceSuccess()) {
+      <div class="success-banner" role="status">{{ invoiceSuccess() }}</div>
+    }
+    <section class="expenses-panel invoice-list-panel" aria-label="Facturas electrónicas del SRI">
+      <div class="invoice-controls">
+        <div class="invoice-control-block invoice-date-block" role="group" aria-label="Rango de fechas">
+          <div class="invoice-date-fields">
+            <label class="invoice-date-field">
+              <span aria-hidden="true">▦</span>
+              <input
+                type="date"
+                aria-label="Fecha inicial de facturas"
+                [ngModel]="invoiceDateFrom()"
+                (ngModelChange)="onInvoiceDateFromChange($event)"
+              />
+            </label>
+            <label class="invoice-date-field">
+              <span aria-hidden="true">▦</span>
+              <input
+                type="date"
+                aria-label="Fecha final de facturas"
+                [ngModel]="invoiceDateTo()"
+                (ngModelChange)="onInvoiceDateToChange($event)"
+              />
+            </label>
+            <button class="invoice-clear-dates" type="button" (click)="clearInvoiceDateFilters()">
+              Limpiar
+            </button>
+          </div>
+        </div>
+        <div class="invoice-control-block invoice-status-block">
+          <div class="admin-tabs sales-tabs invoice-status-tabs" role="tablist" aria-label="Filtrar por estado de factura">
+            <button type="button" role="tab" [attr.aria-selected]="invoiceQueueFilter() === 'todos'" [class.active]="invoiceQueueFilter() === 'todos'" (click)="invoiceQueueFilter.set('todos')">
+              Todos <span class="tab-count">{{ invoiceQueueCount('todos') }}</span>
+            </button>
+            <button type="button" role="tab" [attr.aria-selected]="invoiceQueueFilter() === 'por_solicitar'" [class.active]="invoiceQueueFilter() === 'por_solicitar'" (click)="invoiceQueueFilter.set('por_solicitar')">
+              Datos pendientes <span class="tab-count">{{ invoiceQueueCount('por_solicitar') }}</span>
+            </button>
+            <button type="button" role="tab" [attr.aria-selected]="invoiceQueueFilter() === 'pendiente'" [class.active]="invoiceQueueFilter() === 'pendiente'" (click)="invoiceQueueFilter.set('pendiente')">
+              Pendiente SRI <span class="tab-count">{{ invoiceQueueCount('pendiente') }}</span>
+            </button>
+            <button type="button" role="tab" [attr.aria-selected]="invoiceQueueFilter() === 'en_proceso'" [class.active]="invoiceQueueFilter() === 'en_proceso'" (click)="invoiceQueueFilter.set('en_proceso')">
+              En proceso <span class="tab-count">{{ invoiceQueueCount('en_proceso') }}</span>
+            </button>
+            <button type="button" role="tab" [attr.aria-selected]="invoiceQueueFilter() === 'autorizada'" [class.active]="invoiceQueueFilter() === 'autorizada'" (click)="invoiceQueueFilter.set('autorizada')">
+              Facturados <span class="tab-count">{{ invoiceQueueCount('autorizada') }}</span>
+            </button>
+            <button type="button" role="tab" [attr.aria-selected]="invoiceQueueFilter() === 'rechazada_error'" [class.active]="invoiceQueueFilter() === 'rechazada_error'" (click)="invoiceQueueFilter.set('rechazada_error')">
+              Rechazados / error <span class="tab-count">{{ invoiceQueueCount('rechazada_error') }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      @if (invoiceQueueDateError()) {
+        <div class="error-banner" role="alert">{{ invoiceQueueDateError() }}</div>
+      }
+      @if (invoicesLoading() && invoiceQueueRows().length === 0) {
+        <div class="empty-state invoice-loading-state">Cargando facturas…</div>
+      } @else if (filteredInvoiceQueueRows().length === 0) {
+        <div class="invoice-empty-state">
+          <svg class="invoice-empty-illustration" viewBox="0 0 240 180" aria-hidden="true">
+            <path class="invoice-illustration-cloud" d="M35 119c-13-3-18-14-12-24 4-7 12-10 21-9 2-17 18-27 34-23 10-19 39-21 52-3 15-7 34 2 36 19 14-1 25 8 24 20-1 12-12 20-27 20H45c-4 0-7 0-10 0Z" />
+            <circle class="invoice-illustration-dot" cx="30" cy="73" r="2" />
+            <circle class="invoice-illustration-dot" cx="20" cy="85" r="2" />
+            <circle class="invoice-illustration-dot" cx="30" cy="97" r="2" />
+            <rect class="invoice-illustration-paper" x="75" y="13" width="91" height="126" rx="9" />
+            <path class="invoice-illustration-fold" d="M145 14v23h21" />
+            <path class="invoice-illustration-top" d="M84 14h61v7H84z" />
+            <rect class="invoice-illustration-mark" x="88" y="54" width="64" height="47" rx="7" />
+            <text class="invoice-illustration-currency" x="120" y="88" text-anchor="middle">$</text>
+            <path class="invoice-illustration-line" d="M91 115h45M91 125h31" />
+            <circle class="invoice-illustration-check-bg" cx="169" cy="132" r="22" />
+            <path class="invoice-illustration-check" d="m159 132 7 7 14-15" />
+          </svg>
+          <strong>
+            {{ invoiceQueueRows().length === 0 ? 'Aún no hay pedidos marcados para facturar' : 'No hay registros con estos filtros' }}
+          </strong>
+          <p>
+            @if (invoiceQueueRows().length === 0) {
+              Cuando tengas pedidos listos para facturar, aparecerán aquí para que puedas generar sus comprobantes electrónicos.
+            } @else {
+              Prueba con otro estado o amplía el rango de fechas para encontrar solicitudes.
+            }
+          </p>
+          @if (invoiceQueueRows().length === 0) {
+            <div class="invoice-empty-actions">
+              <button class="primary-button invoice-see-orders" type="button" (click)="activeTab.set('ventas')">
+                Ver pedidos <span aria-hidden="true">→</span>
+              </button>
+              <button
+                class="detail-button invoice-help-button"
+                type="button"
+                [attr.aria-expanded]="invoiceHelpOpen()"
+                aria-controls="invoice-help"
+                (click)="invoiceHelpOpen.set(!invoiceHelpOpen())"
+              >
+                <span class="invoice-help-icon" aria-hidden="true">?</span>
+                {{ invoiceHelpOpen() ? 'Cerrar ayuda' : 'Cómo funciona' }}
+              </button>
+            </div>
+            @if (invoiceHelpOpen()) {
+              <div class="invoice-how-it-works" id="invoice-help">
+                <strong>Flujo de facturación</strong>
+                <ol>
+                  <li>Marca que el cliente desea factura al registrar el pago.</li>
+                  <li>Cuando el pedido esté pagado, completa los datos del cliente.</li>
+                  <li>El sistema genera y envía el comprobante al SRI; luego podrás consultar el estado y descargar el RIDE o XML.</li>
+                </ol>
+              </div>
+            }
+          }
+        </div>
+      } @else {
+        <div class="invoice-list">
+          @for (row of filteredInvoiceQueueRows(); track row.key) {
+            <article class="invoice-order-card">
+              <header class="invoice-order-card-heading">
+                <div class="invoice-order-identity">
+                  <span class="invoice-order-label">Pedido</span>
+                  <strong>#{{ row.orderId }}</strong>
+                  @if (row.invoice) {
+                    <span class="invoice-order-sequence">{{ invoiceNumber(row.invoice) }}</span>
+                  }
+                </div>
+                <span class="status-pill invoice-status" [class.status-pagado]="row.status === 'autorizada'" [class.status-servido]="row.status !== 'autorizada'">
+                  {{ invoiceQueueStatusLabel(row.status) }}
+                </span>
+              </header>
+              <div class="invoice-order-card-body">
+                <div class="invoice-order-details">
+                  <div>
+                    <small>Cliente</small>
+                    <strong>{{ row.invoice?.buyer_name || row.requestedOrder?.customer_name || 'Sin nombre' }}</strong>
+                  </div>
+                  <div>
+                    <small>Atendió</small>
+                    <strong>{{ invoiceOrderWaiter(row.requestedOrder) }}</strong>
+                  </div>
+                  <div>
+                    <small>Fecha</small>
+                    <strong>{{ formatDate(row.requestedAt) }}</strong>
+                  </div>
+                </div>
+                <div class="invoice-order-total">
+                  <small>Total del pedido</small>
+                  <strong>{{ formatCurrency(row.totalAmount) }}</strong>
+                </div>
+              </div>
+              @if (row.invoice) {
+                <div class="invoice-order-card-info">
+                  <span><strong>{{ invoiceBuyerTypeLabel(row.invoice.buyer_id_type) }}:</strong> {{ row.invoice.buyer_id_number }}</span>
+                  <small><strong>Ambiente:</strong> {{ invoiceEnvironmentLabel(row.invoice) }}</small>
+                </div>
+              } @else if (row.status === 'pendiente_pago') {
+                <div class="invoice-order-card-info">
+                  <small>Se emitirá cuando el pedido esté pagado.</small>
+                </div>
+              }
+              <div class="invoice-list-actions invoice-order-card-actions">
+                @if (row.invoice && row.requestedOrder && isInvoiceRequestEditable(row.invoice)) {
+                  <button class="secondary-button" type="button" (click)="openInvoiceRequestDetails(row)">
+                    Ver detalle
+                  </button>
+                }
+                @if (row.invoice?.ride_pdf_path) {
+                  <button class="detail-button" type="button" (click)="openInvoiceDocument(row.invoice?.ride_pdf_path ?? null)">
+                    Ver RIDE
+                  </button>
+                }
+                @if (row.invoice?.authorized_xml_path || row.invoice?.signed_xml_path) {
+                  <button class="detail-button" type="button" (click)="openInvoiceDocument(row.invoice?.authorized_xml_path || row.invoice?.signed_xml_path || null)">
+                    XML
+                  </button>
+                }
+                @if (row.invoice && isInvoiceRetryable(row.invoice)) {
+                  <button class="primary-button" type="button" (click)="retryInvoice(row.invoice)" [disabled]="invoiceSaving()">
+                    {{ invoiceSaving() ? 'Consultando…' : invoiceRetryLabel(row.invoice) }}
+                  </button>
+                }
+                @if (!row.invoice && row.requestedOrder) {
+                  <button class="primary-button" type="button" (click)="openInvoiceQueueOrder(row)">
+                    {{ row.orderStatus === 'servido' ? 'Continuar cobro' : 'Completar datos' }}
+                  </button>
+                }
+              </div>
+              @if (row.invoice?.error_message) {
+                <p class="invoice-row-error">{{ row.invoice?.error_message }}</p>
+              }
+            </article>
+          }
+        </div>
+      }
+    </section>
+  }
+
   @if (activeTab() === 'egresos') {
     <section class="expenses-panel">
       <header class="expenses-heading">
@@ -539,7 +754,7 @@
                         }}</span>
                       </td>
                       <td>{{ salePaymentMethodLabel(expense.payment_method) }}</td>
-                      <td>{{ formatDate(expense.created_at) }}</td>
+                      <td>{{ formatExpenseDateTime(expense.created_at) }}</td>
                       <td>{{ expenseAuthorName(expense) }}</td>
                       @if (isAdmin()) {
                         <td class="admin-actions">
@@ -605,7 +820,8 @@
         <aside class="expense-entry">
           <h3>Nuevo registro de egreso</h3>
           <p class="expense-entry-date">
-            Fecha del egreso: <strong>{{ formatDate(expenseDate() + 'T12:00:00') }}</strong>
+            Fecha y hora del egreso:
+            <strong>{{ formatExpenseDateTime(expenseDate() + 'T' + newExpenseTime() + ':00-05:00') }}</strong>
           </p>
           <form (ngSubmit)="recordExpense()">
             <label
@@ -626,6 +842,14 @@
                 maxlength="200"
                 [(ngModel)]="expenseDescription"
                 placeholder="Descripción del gasto"
+            /></label>
+            <label
+              >Hora<input
+                name="newExpenseTime"
+                type="time"
+                required
+                [ngModel]="newExpenseTime()"
+                (ngModelChange)="newExpenseTime.set($event)"
             /></label>
             <label
               >Categoría
@@ -1185,7 +1409,7 @@
               </tbody>
               <tfoot>
                 <tr>
-                  <th>Total efectivo esperado + transferencias + tarjeta</th>
+                  <th>Total</th>
                   <th class="numeric">{{ formatCurrency(closurePaymentTotal()) }}</th>
                   <th class="numeric">{{ closurePaymentCount() }}</th>
                 </tr>
@@ -1280,6 +1504,12 @@
       @if (closureHistory().length === 0) {
         <div class="empty-state compact">Aún no hay cierres registrados.</div>
       } @else {
+        @if (hasClosureManualReviews()) {
+          <div class="error-banner" role="status">
+            Los cierres marcados para revisión conservan sus importes originales: no fue posible
+            reconstruirlos con seguridad a partir de los movimientos disponibles.
+          </div>
+        }
         @if (filteredClosureHistory().length === 0) {
           <div class="empty-state compact">
             No se encontraron cierres que coincidan con la búsqueda.
@@ -1315,7 +1545,7 @@
                       type="button"
                       (click)="toggleClosureSort('expected_cash')"
                     >
-                      Esperado
+                      Efectivo esperado
                       <span aria-hidden="true">{{ closureSortIndicator('expected_cash') }}</span>
                     </button>
                   </th>
@@ -1387,7 +1617,12 @@
                     <td class="numeric amount">
                       {{ formatCurrency(closureTotalWithTransfer(closure)) }}
                     </td>
-                    <td>{{ closureAuthorName(closure) }}</td>
+                    <td>
+                      {{ closureAuthorName(closure) }}
+                      @if (closure.requires_manual_review) {
+                        <strong> · Revisión manual</strong>
+                      }
+                    </td>
                   </tr>
                 }
               </tbody>
@@ -1506,6 +1741,9 @@
           /></label>
           <label
             >Fecha<input name="editExpenseDate" type="date" required [(ngModel)]="editExpenseDate"
+          /></label>
+          <label
+            >Hora<input name="editExpenseTime" type="time" required [(ngModel)]="editExpenseTime"
           /></label>
         </div>
         <div class="expense-edit-row">
@@ -1741,7 +1979,7 @@
           type="button"
           (click)="closeDetails()"
           aria-label="Cerrar detalle"
-          [disabled]="paymentCorrectionSaving()"
+          [disabled]="paymentCorrectionSaving() || invoiceSaving()"
         >
           ×
         </button>
@@ -1831,7 +2069,173 @@
           }
         </section>
       }
-      @if (order.status === 'Pagado' && isAdmin()) {
+      @if (order.status === 'Pagado' && canManageInvoices()) {
+        <section class="saved-payment-groups invoice-request-panel" aria-label="Factura electrónica del pedido">
+          @if (detailInvoiceLoading()) {
+            <div class="empty-state compact">Consultando facturas asociadas…</div>
+          }
+          @if (detailInvoiceError()) {
+            <div class="error-banner" role="alert">{{ detailInvoiceError() }}</div>
+          }
+          @if (invoiceError()) {
+            <div class="error-banner" role="alert">{{ invoiceError() }}</div>
+          }
+          @if (invoiceSuccess()) {
+            <div class="success-banner" role="status">{{ invoiceSuccess() }}</div>
+          }
+          @if (!invoiceFormOpen()) {
+            @for (invoice of detailInvoices(); track invoice.id) {
+              <article class="saved-payment-group invoice-detail-record">
+                <div>
+                  <strong>{{ invoiceNumber(invoice) }}</strong>
+                  <span class="status-pill invoice-status" [class.status-pagado]="invoice.status === 'autorizada'" [class.status-servido]="invoice.status !== 'autorizada'">
+                    {{ invoiceStatusLabel(invoice.status) }}
+                  </span>
+                  @if (invoice.status !== 'pendiente' || invoice.environment || invoice.access_key) {
+                    <small>{{ invoiceEnvironmentLabel(invoice) }}</small>
+                    <small>{{ invoice.buyer_name }} · {{ formatDate(invoice.created_at) }}</small>
+                  }
+                  @if (invoice.authorization_number) {
+                    <small>Autorización: {{ invoice.authorization_number }}</small>
+                  }
+                  @if (invoice.error_message) {
+                    <small class="invoice-row-error">{{ invoice.error_message }}</small>
+                  }
+                </div>
+                <div class="invoice-list-actions">
+                  @if (invoice.ride_pdf_path) {
+                    <button class="detail-button" type="button" (click)="openInvoiceDocument(invoice.ride_pdf_path)">
+                      Descargar RIDE
+                    </button>
+                  }
+                  @if (invoice.authorized_xml_path || invoice.signed_xml_path) {
+                    <button class="detail-button" type="button" (click)="openInvoiceDocument(invoice.authorized_xml_path || invoice.signed_xml_path)">
+                      XML
+                    </button>
+                  }
+                  @if (isInvoiceRetryable(invoice)) {
+                    <button class="detail-button" type="button" (click)="retryInvoice(invoice)" [disabled]="invoiceSaving()">
+                      {{ invoiceRetryLabel(invoice) }}
+                    </button>
+                  }
+                </div>
+              </article>
+            }
+          }
+          @if (!detailInvoiceLoading() && !hasPendingInvoice() && !hasAuthorizedInvoice() && !invoiceFormOpen()) {
+            <button class="detail-button" type="button" (click)="startInvoiceRequest()">
+              Solicitar factura
+            </button>
+          }
+          @if (invoiceFormOpen()) {
+            <form #invoiceForm="ngForm" class="split-payment-panel invoice-request-form" (ngSubmit)="submitInvoiceRequest()">
+              <header class="split-payment-heading">
+                <div>
+                  <h3>Datos de facturación</h3>
+                </div>
+              </header>
+              <div class="split-tender invoice-fields-grid invoice-fields-two">
+                <label>
+                  Tipo de identificación
+                  <select
+                    name="invoiceBuyerIdType"
+                    required
+                    [ngModel]="invoiceBuyerIdType"
+                    (ngModelChange)="onInvoiceBuyerIdTypeChange($event)"
+                  >
+                    <option value="04">RUC</option>
+                    <option value="05">Cédula</option>
+                    <option value="06">Pasaporte</option>
+                    <option value="07">Consumidor final</option>
+                    <option value="08">Identificación del exterior</option>
+                  </select>
+                </label>
+                <label>
+                  Nombre o razón social
+                  <input
+                    name="invoiceBuyerName"
+                    type="text"
+                    required
+                    maxlength="300"
+                    [readonly]="invoiceBuyerIdType === '07'"
+                    [(ngModel)]="invoiceBuyerName"
+                  />
+                </label>
+              </div>
+              <div class="split-tender invoice-fields-grid invoice-fields-two">
+                <label>
+                  Correo electrónico
+                  <input
+                    name="invoiceBuyerEmail"
+                    type="email"
+                    required
+                    maxlength="254"
+                    [(ngModel)]="invoiceBuyerEmail"
+                  />
+                </label>
+                <label>
+                  Número de identificación
+                  <input
+                    name="invoiceBuyerIdNumber"
+                    type="text"
+                    required
+                    maxlength="20"
+                    [readonly]="invoiceBuyerIdType === '07'"
+                    [(ngModel)]="invoiceBuyerIdNumber"
+                  />
+                </label>
+              </div>
+              <div class="split-tender invoice-fields-grid invoice-fields-two">
+                <label [class.invoice-field-full]="!invoiceRequiresCardKind()">
+                  Dirección
+                  <input
+                    name="invoiceBuyerAddress"
+                    type="text"
+                    required
+                    maxlength="300"
+                    [(ngModel)]="invoiceBuyerAddress"
+                  />
+                </label>
+                @if (invoiceRequiresCardKind()) {
+                  <label>
+                    Tipo de tarjeta
+                    <select name="invoiceCardPaymentKind" required [(ngModel)]="invoiceCardPaymentKind">
+                      <option value="">Selecciona</option>
+                      <option value="credito">Crédito</option>
+                      <option value="debito">Débito</option>
+                    </select>
+                  </label>
+                }
+              </div>
+              <div class="invoice-info-banner" role="note">
+                <span class="invoice-info-icon" aria-hidden="true">i</span>
+                <p>
+                  La base imponible y el IVA del 15% se calcularán desde los valores actuales del pedido.
+                  <strong>Asegúrate de que la información sea correcta.</strong>
+                </p>
+              </div>
+              <footer class="invoice-form-footer">
+                <button class="secondary-button" type="button" (click)="invoiceFormOpen.set(false)" [disabled]="invoiceSaving()">
+                  Cancelar
+                </button>
+                <div class="invoice-form-footer-actions">
+                  <button class="secondary-button" type="button" (click)="saveInvoiceRequestForLater(invoiceForm)" [disabled]="invoiceSaving()">
+                    {{ invoiceDraftSaving() ? 'Guardando…' : 'Guardar y emitir después' }}
+                  </button>
+                  <button class="primary-button" type="submit" [disabled]="invoiceSaving()">
+                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+                      <path d="M5 2.5h7l4 4v11H5v-15Z" />
+                      <path d="M8 2.5v5h5v-5M8 17.5v-6h5v6" />
+                    </svg>
+                    {{ invoiceSaving() ? (invoiceDraftSaving() ? 'Guardando…' : 'Enviando al SRI…') : 'Emitir factura' }}
+                  </button>
+                </div>
+              </footer>
+            </form>
+          }
+        </section>
+      }
+      @if (order.status === 'Pagado' && isAdmin() && !invoiceFormOpen()) {
         @if (paymentCorrectionMode()) {
           <form
             class="split-payment-panel payment-correction-panel"
@@ -1980,6 +2384,23 @@
               </button>
             }
           </header>
+
+          <label
+            class="invoice-payment-check"
+            [class.is-selected]="requestInvoiceWithPayment()"
+          >
+            <input
+              name="requestInvoiceWithPayment"
+              type="checkbox"
+              [ngModel]="requestInvoiceWithPayment()"
+              (ngModelChange)="requestInvoiceWithPayment.set($event)"
+            />
+            <span class="invoice-request-copy">
+              <strong>Emitir factura</strong>
+              <small>Se añadirá a Facturas. Completa los datos cuando el pedido esté pagado.</small>
+            </span>
+            <span class="invoice-optional-badge">Opcional</span>
+          </label>
 
           @if (splitPaymentMode()) {
             <section class="split-account-summary" aria-label="Resumen general de la cuenta">

@@ -85,6 +85,11 @@ export class OrdersPage implements OnInit {
     // Confirmación de cancelación
     protected readonly showCancelConfirm = signal(false);
     protected readonly orderToCancel = signal<OrderSummary | null>(null);
+    protected readonly isAdministrator = signal(false);
+    protected readonly orderToDelete = signal<OrderSummary | null>(null);
+    protected readonly deleteKey = signal('');
+    protected readonly deleteError = signal('');
+    protected readonly deletingOrderId = signal<number | null>(null);
     protected readonly printJob = signal<{ order: OrderSummary; items: OrderItemDetail[] } | null>(null);
     protected readonly printChoice = signal<{ order: OrderSummary; items: OrderItemDetail[] } | null>(null);
     protected readonly printingOrderId = signal<number | null>(null);
@@ -172,7 +177,21 @@ export class OrdersPage implements OnInit {
     protected customerName = '';
 
     ngOnInit(): void {
-        void this.loadOrders();
+        void this.initialize();
+    }
+
+    private async initialize(): Promise<void> {
+        let profileError = '';
+        try {
+            const profile = await this.auth.getActiveStaffProfile();
+            this.isAdministrator.set(profile?.role === 'Administrador');
+        } catch (error) {
+            profileError = `No se pudo verificar el rol para eliminar pedidos: ${this.readableError(error)}`;
+        }
+        await this.loadOrders();
+        if (profileError) {
+            this.errorMessage.update((current) => [current, profileError].filter(Boolean).join(' '));
+        }
     }
 
     protected async loadOrders(): Promise<void> {
@@ -563,7 +582,7 @@ export class OrdersPage implements OnInit {
     }
 
     protected nextStatusLabel(status: OrderStatus): string {
-        return status === 'armado' ? 'Enviar a cocina' : 'Marcar servido';
+        return status === 'armado' ? 'Cocina' : 'Servido';
     }
 
     protected statusLabel(status: OrderStatus): string {
@@ -672,7 +691,50 @@ export class OrdersPage implements OnInit {
         this.orderToCancel.set(null);
     }
 
+    protected requestDeleteServedOrder(order: OrderSummary): void {
+        if (!this.isAdministrator() || order.status !== 'servido') return;
+        this.orderToDelete.set(order);
+        this.deleteKey.set('');
+        this.deleteError.set('');
+    }
+
+    protected async confirmDeleteServedOrder(): Promise<void> {
+        const order = this.orderToDelete();
+        if (!order || this.deletingOrderId() !== null) return;
+        if (!this.deleteKey()) {
+            this.deleteError.set('Ingresa la clave de eliminación.');
+            return;
+        }
+
+        this.deletingOrderId.set(order.id);
+        this.deleteError.set('');
+        try {
+            await this.ordersService.deleteServedOrder(order.id, this.deleteKey());
+            this.orderToDelete.set(null);
+            this.deleteKey.set('');
+            this.deleteError.set('');
+            if (this.selectedOrder()?.id === order.id) this.closeOrderDetails();
+            await this.loadOrders();
+        } catch (error) {
+            this.deleteKey.set('');
+            this.deleteError.set(this.readableError(error));
+        } finally {
+            this.deletingOrderId.set(null);
+        }
+    }
+
+    protected closeDeleteServedOrder(): void {
+        if (this.deletingOrderId() !== null) return;
+        this.orderToDelete.set(null);
+        this.deleteKey.set('');
+        this.deleteError.set('');
+    }
+
     private readableError(error: unknown): string {
-        return error instanceof Error ? error.message : 'Ocurrió un error al procesar el pedido.';
+        if (error instanceof Error) return error.message;
+        if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') {
+            return error.message;
+        }
+        return 'Ocurrió un error al procesar el pedido.';
     }
 }

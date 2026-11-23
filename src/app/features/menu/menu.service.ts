@@ -5,11 +5,12 @@ export interface MenuCategory {
   id: number;
   name: string;
   description: string | null;
+  is_available_for_orders: boolean;
 }
 
 export interface MenuProduct {
   id: number;
-  category_id: number | null;
+  category_id: number;
   name: string;
   description: string | null;
   price: number;
@@ -42,7 +43,10 @@ export class MenuService {
 
   async listCategories(): Promise<MenuCategory[]> {
     const client = this.requireClient();
-    const { data, error } = await client.from('categories').select('id, name, description').order('name');
+    const { data, error } = await client
+      .from('categories')
+      .select('id, name, description, is_available_for_orders')
+      .order('name');
     if (error) throw error;
     return data as unknown as MenuCategory[];
   }
@@ -63,9 +67,18 @@ export class MenuService {
     }));
   }
 
-  async saveCategory(input: { id: number | null; name: string; description: string }): Promise<void> {
+  async saveCategory(input: {
+    id: number | null;
+    name: string;
+    description: string;
+    is_available_for_orders: boolean;
+  }): Promise<void> {
     const client = this.requireClient();
-    const values = { name: input.name.trim(), description: input.description.trim() || null };
+    const values = {
+      name: input.name.trim(),
+      description: input.description.trim() || null,
+      is_available_for_orders: input.is_available_for_orders,
+    };
     const { error } = input.id
       ? await client.from('categories').update(values).eq('id', input.id)
       : await client.from('categories').insert(values);
