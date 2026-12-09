@@ -26,7 +26,8 @@ type InvoiceStatus =
   | "en_proceso"
   | "autorizada"
   | "rechazada"
-  | "error";
+  | "error"
+  | "externa";
 
 interface InvoiceRecord {
   id: number;
@@ -542,6 +543,13 @@ Deno.serve(async (request) => {
     return response({ error: "No se encontró la solicitud de factura." }, 404);
   }
   let invoice = invoiceData as unknown as InvoiceRecord;
+  if (invoice.status === "externa") {
+    return response({
+      invoiceId,
+      status: invoice.status,
+      error: "Esta solicitud fue marcada como facturada en otro sistema.",
+    }, 409);
+  }
   if (invoice.status === "autorizada" && invoice.ride_pdf_path) {
     return response({ invoiceId, status: invoice.status }, 200);
   }

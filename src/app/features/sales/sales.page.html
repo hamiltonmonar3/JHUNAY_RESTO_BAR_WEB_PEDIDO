@@ -583,7 +583,7 @@
                     <span class="invoice-order-sequence">{{ invoiceNumber(row.invoice) }}</span>
                   }
                 </div>
-                <span class="status-pill invoice-status" [class.status-pagado]="row.status === 'autorizada'" [class.status-servido]="row.status !== 'autorizada'">
+                <span class="status-pill invoice-status" [class.status-pagado]="row.status === 'autorizada' || row.status === 'externa'" [class.status-servido]="row.status !== 'autorizada' && row.status !== 'externa'">
                   {{ invoiceQueueStatusLabel(row.status) }}
                 </span>
               </header>
@@ -618,7 +618,7 @@
                 </div>
               }
               <div class="invoice-list-actions invoice-order-card-actions">
-                @if (row.invoice && row.requestedOrder && isInvoiceRequestEditable(row.invoice)) {
+                @if (row.invoice && row.requestedOrder) {
                   <button class="secondary-button" type="button" (click)="openInvoiceRequestDetails(row)">
                     Ver detalle
                   </button>
@@ -1995,6 +1995,46 @@
           >
         }
       </div>
+      @if (externalInvoiceConfirmation(); as confirmation) {
+        <div class="closure-confirm-backdrop" (click)="cancelExternalInvoiceConfirmation()">
+          <section
+            class="closure-confirm-modal"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="external-invoice-confirm-title"
+            aria-describedby="external-invoice-confirm-description"
+            (click)="$event.stopPropagation()"
+          >
+            <span class="closure-confirm-icon" aria-hidden="true">?</span>
+            <h2 id="external-invoice-confirm-title">Confirmar factura externa</h2>
+            <p id="external-invoice-confirm-description">
+              @if (confirmation.kind === 'new') {
+                Se guardará la solicitud con estos datos y quedará marcada como facturada en otro sistema. No se enviará al SRI.
+              } @else {
+                La solicitud se conservará y quedará marcada como facturada en otro sistema. No se enviará al SRI.
+              }
+            </p>
+            <div class="closure-confirm-actions">
+              <button
+                class="secondary-button"
+                type="button"
+                (click)="cancelExternalInvoiceConfirmation()"
+                [disabled]="invoiceSaving()"
+              >
+                Cancelar
+              </button>
+              <button
+                class="primary-button"
+                type="button"
+                (click)="confirmExternalInvoiceAction()"
+                [disabled]="invoiceSaving()"
+              >
+                {{ invoiceSaving() ? 'Guardando…' : 'Confirmar' }}
+              </button>
+            </div>
+          </section>
+        </div>
+      }
       @if (detailLoading()) {
         <div class="empty-state">Cargando desglose…</div>
       } @else if (detailError()) {
@@ -2024,6 +2064,7 @@
               ><strong>{{ formatCurrency(item.subtotal) }}</strong>
             </div>
           }
+
         </div>
       }
       @if (paymentDetailError()) {
@@ -2086,20 +2127,38 @@
           @if (!invoiceFormOpen()) {
             @for (invoice of detailInvoices(); track invoice.id) {
               <article class="saved-payment-group invoice-detail-record">
-                <div>
+                <header class="invoice-record-heading">
                   <strong>{{ invoiceNumber(invoice) }}</strong>
-                  <span class="status-pill invoice-status" [class.status-pagado]="invoice.status === 'autorizada'" [class.status-servido]="invoice.status !== 'autorizada'">
+                  <span class="status-pill invoice-status" [class.status-pagado]="invoice.status === 'autorizada' || invoice.status === 'externa'" [class.status-servido]="invoice.status !== 'autorizada' && invoice.status !== 'externa'">
                     {{ invoiceStatusLabel(invoice.status) }}
                   </span>
-                  @if (invoice.status !== 'pendiente' || invoice.environment || invoice.access_key) {
-                    <small>{{ invoiceEnvironmentLabel(invoice) }}</small>
-                    <small>{{ invoice.buyer_name }} · {{ formatDate(invoice.created_at) }}</small>
-                  }
+                </header>
+                <div class="invoice-client-grid" aria-label="Información del cliente">
+                  <div class="invoice-client-field">
+                    <span>Identificación</span>
+                    <strong>{{ invoiceBuyerTypeLabel(invoice.buyer_id_type) }} · {{ invoice.buyer_id_number }}</strong>
+                  </div>
+                  <div class="invoice-client-field">
+                    <span>Cliente</span>
+                    <strong>{{ invoice.buyer_name }}</strong>
+                  </div>
+                  <div class="invoice-client-field">
+                    <span>Correo electrónico</span>
+                    <strong>{{ invoice.buyer_email }}</strong>
+                  </div>
+                  <div class="invoice-client-field">
+                    <span>Dirección</span>
+                    <strong>{{ invoice.buyer_address }}</strong>
+                  </div>
+                </div>
+                <div class="invoice-record-meta">
+                  <span>{{ invoiceEnvironmentLabel(invoice) }}</span>
+                  <span>Creada: {{ formatDate(invoice.created_at) }}</span>
                   @if (invoice.authorization_number) {
-                    <small>Autorización: {{ invoice.authorization_number }}</small>
+                    <span>Autorización: {{ invoice.authorization_number }}</span>
                   }
                   @if (invoice.error_message) {
-                    <small class="invoice-row-error">{{ invoice.error_message }}</small>
+                    <span class="invoice-row-error">{{ invoice.error_message }}</span>
                   }
                 </div>
                 <div class="invoice-list-actions">
@@ -2118,11 +2177,21 @@
                       {{ invoiceRetryLabel(invoice) }}
                     </button>
                   }
+                  @if (isInvoiceRequestEditable(invoice)) {
+                    <button class="detail-button" type="button" (click)="openInvoiceRequestEdit(invoice)">
+                      Editar solicitud
+                    </button>
+                  }
+                  @if (isInvoiceRequestEditable(invoice)) {
+                    <button class="detail-button" type="button" (click)="markInvoiceExternallyIssued(invoice)" [disabled]="invoiceSaving()">
+                      Marcar facturada en otro sistema
+                    </button>
+                  }
                 </div>
               </article>
             }
           }
-          @if (!detailInvoiceLoading() && !hasPendingInvoice() && !hasAuthorizedInvoice() && !invoiceFormOpen()) {
+          @if (!detailInvoiceLoading() && !hasPendingInvoice() && !hasAuthorizedInvoice() && !hasExternallyIssuedInvoice() && !invoiceFormOpen()) {
             <button class="detail-button" type="button" (click)="startInvoiceRequest()">
               Solicitar factura
             </button>
@@ -2220,7 +2289,10 @@
                 </button>
                 <div class="invoice-form-footer-actions">
                   <button class="secondary-button" type="button" (click)="saveInvoiceRequestForLater(invoiceForm)" [disabled]="invoiceSaving()">
-                    {{ invoiceDraftSaving() ? 'Guardando…' : 'Guardar y emitir después' }}
+                    {{ invoiceDraftSaving() ? 'Guardando…' : 'Guardar para emitir después' }}
+                  </button>
+                  <button class="secondary-button" type="button" (click)="saveInvoiceRequestAsExternal(invoiceForm)" [disabled]="invoiceSaving()">
+                    {{ invoiceDraftSaving() ? 'Guardando…' : 'Ya facturada en otro sistema' }}
                   </button>
                   <button class="primary-button" type="submit" [disabled]="invoiceSaving()">
                     <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">

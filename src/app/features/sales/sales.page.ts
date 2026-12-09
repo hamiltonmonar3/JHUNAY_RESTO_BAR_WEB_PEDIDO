@@ -15,6 +15,7 @@ type ExpenseAmountSort = 'none' | 'ascending' | 'descending';
 type ClosureSortKey = 'closed_at' | 'opening_amount' | 'expected_cash' | 'counted_cash' | 'difference' | 'transfer' | 'total' | 'responsible';
 type SortDirection = 'ascending' | 'descending';
 type ExpenseCategory = 'insumos' | 'personal' | 'otros' | 'servicios' | 'inmueble' | 'apertura_caja';
+type ExternalInvoiceConfirmation = { kind: 'new' } | { kind: 'saved'; invoice: OrderInvoice };
 
 interface DraftTender {
   id: number;
@@ -241,6 +242,7 @@ export class SalesPage implements OnDestroy, OnInit {
   protected readonly invoiceFormOpen = signal(false);
   protected readonly invoiceSaving = signal(false);
   protected readonly invoiceDraftSaving = signal(false);
+  protected readonly externalInvoiceConfirmation = signal<ExternalInvoiceConfirmation | null>(null);
   protected readonly invoiceError = signal('');
   protected readonly invoiceSuccess = signal('');
   protected readonly invoices = signal<OrderInvoice[]>([]);
@@ -283,7 +285,7 @@ export class SalesPage implements OnDestroy, OnInit {
       const orderInvoices = invoicesByOrder.get(order.id) ?? [];
       const hasAuthorizedInvoice = orderInvoices.some((invoice) => invoice.status === 'autorizada');
       const hasOutstandingInvoice = orderInvoices.some((invoice) =>
-        ['pendiente', 'firmada', 'transmitiendo', 'en_proceso', 'error'].includes(invoice.status),
+        ['pendiente', 'firmada', 'transmitiendo', 'en_proceso', 'error', 'externa'].includes(invoice.status),
       );
       if (hasAuthorizedInvoice || hasOutstandingInvoice) continue;
 
@@ -334,6 +336,9 @@ export class SalesPage implements OnDestroy, OnInit {
   );
   protected readonly hasAuthorizedInvoice = computed(() =>
     this.detailInvoices().some((invoice) => invoice.status === 'autorizada'),
+  );
+  protected readonly hasExternallyIssuedInvoice = computed(() =>
+    this.detailInvoices().some((invoice) => invoice.status === 'externa'),
   );
   protected invoiceBuyerIdType: InvoiceBuyerIdType = '05';
   protected invoiceBuyerIdNumber = '';
@@ -827,8 +832,12 @@ export class SalesPage implements OnDestroy, OnInit {
 
   protected async openInvoiceRequestDetails(row: InvoiceQueueRow): Promise<void> {
     const invoice = row.invoice;
-    if (!invoice || !row.requestedOrder || !this.isInvoiceRequestEditable(invoice)) return;
+    if (!invoice || !row.requestedOrder) return;
+    await this.openInvoiceQueueOrder(row);
+  }
 
+  protected openInvoiceRequestEdit(invoice: OrderInvoice): void {
+    if (!this.isInvoiceRequestEditable(invoice)) return;
     const buyerIdType = invoice.buyer_id_type;
     if (buyerIdType !== '04' && buyerIdType !== '05' && buyerIdType !== '06'
       && buyerIdType !== '07' && buyerIdType !== '08') {
@@ -836,7 +845,6 @@ export class SalesPage implements OnDestroy, OnInit {
       return;
     }
 
-    await this.openInvoiceQueueOrder(row);
     if (this.selectedDetail()?.id !== invoice.order_id) return;
 
     this.invoiceBuyerIdType = buyerIdType;
@@ -859,6 +867,7 @@ export class SalesPage implements OnDestroy, OnInit {
       return ['firmada', 'transmitiendo', 'en_proceso'].includes(status);
     }
     if (filter === 'rechazada_error') return status === 'rechazada' || status === 'error';
+    if (filter === 'autorizada') return status === 'autorizada' || status === 'externa';
     return status === filter;
   }
 
@@ -871,6 +880,7 @@ export class SalesPage implements OnDestroy, OnInit {
       autorizada: 'Autorizada',
       rechazada: 'Rechazada',
       error: 'Error',
+      externa: 'Facturada en otro sistema',
     };
     return labels[status];
   }
@@ -932,21 +942,56 @@ export class SalesPage implements OnDestroy, OnInit {
     await this.processInvoiceRequest('save');
   }
 
-  private async processInvoiceRequest(mode: 'emit' | 'save'): Promise<void> {
+  protected async saveInvoiceRequestAsExternal(form: NgForm): Promise<void> {
+    if (form.invalid) {
+      form.control.markAllAsTouched();
+      this.invoiceError.set('Completa los campos obligatorios con datos válidos antes de guardar.');
+      return;
+    }
+    this.externalInvoiceConfirmation.set({ kind: 'new' });
+  }
+
+  protected markInvoiceExternallyIssued(invoice: OrderInvoice): void {
+    this.externalInvoiceConfirmation.set({ kind: 'saved', invoice });
+  }
+
+  protected async confirmExternalInvoiceAction(): Promise<void> {
+    const confirmation = this.externalInvoiceConfirmation();
+    if (!confirmation || this.invoiceSaving()) return;
+
+    this.externalInvoiceConfirmation.set(null);
+    if (confirmation.kind === 'new') {
+      await this.processInvoiceRequest('external');
+      return;
+    }
+
+    await this.applyExternalInvoiceStatus(confirmation.invoice);
+  }
+
+  protected cancelExternalInvoiceConfirmation(): void {
+    if (!this.invoiceSaving()) this.externalInvoiceConfirmation.set(null);
+  }
+
+  private async processInvoiceRequest(mode: 'emit' | 'save' | 'external'): Promise<void> {
     const order = this.selectedDetail();
     if (!order || order.status !== 'Pagado' || this.invoiceSaving()) return;
     if (!this.validateInvoiceRequest(order)) return;
 
     const request = this.createInvoiceRequest(order);
     this.invoiceSaving.set(true);
-    this.invoiceDraftSaving.set(mode === 'save');
+    this.invoiceDraftSaving.set(mode !== 'emit');
     this.invoiceError.set('');
     this.invoiceSuccess.set('');
     try {
-      if (mode === 'save') {
-        await this.salesService.saveInvoiceRequest(request);
+      if (mode === 'save' || mode === 'external') {
+        const invoiceId = await this.salesService.saveInvoiceRequest(request);
+        if (mode === 'external') {
+          await this.salesService.markInvoiceExternallyIssued(invoiceId);
+        }
         this.invoiceFormOpen.set(false);
-        this.invoiceSuccess.set('Datos guardados. Puedes emitir la factura más tarde desde la pestaña Facturas.');
+        this.invoiceSuccess.set(mode === 'external'
+          ? 'Solicitud guardada y marcada como facturada en otro sistema. No se enviará al SRI.'
+          : 'Datos guardados. Puedes emitir la factura más tarde desde la pestaña Facturas.');
       } else {
         const result = await this.salesService.emitInvoice(request);
         this.invoiceFormOpen.set(false);
@@ -958,7 +1003,9 @@ export class SalesPage implements OnDestroy, OnInit {
     } catch (error) {
       this.invoiceError.set(error instanceof Error
         ? error.message
-        : mode === 'save'
+        : mode === 'external'
+          ? 'No se pudo guardar o marcar la solicitud como facturada en otro sistema.'
+          : mode === 'save'
           ? 'No se pudo guardar la solicitud de factura.'
           : 'No se pudo emitir la factura.');
       await this.refreshOrderInvoices(order.id);
@@ -1019,6 +1066,26 @@ export class SalesPage implements OnDestroy, OnInit {
       } else {
         this.invoicesError.set(message);
       }
+    } finally {
+      this.invoiceSaving.set(false);
+    }
+  }
+
+  private async applyExternalInvoiceStatus(invoice: OrderInvoice): Promise<void> {
+    this.invoiceSaving.set(true);
+    this.invoiceError.set('');
+    this.invoiceSuccess.set('');
+    try {
+      await this.salesService.markInvoiceExternallyIssued(invoice.id);
+      await Promise.all([
+        this.loadInvoices(),
+        this.refreshOrderInvoices(invoice.order_id),
+      ]);
+      this.invoiceSuccess.set('Solicitud marcada como facturada en otro sistema. Se conservó su registro.');
+    } catch (error) {
+      this.invoiceError.set(error instanceof Error
+        ? error.message
+        : 'No se pudo marcar la solicitud como facturada en otro sistema.');
     } finally {
       this.invoiceSaving.set(false);
     }

@@ -74,7 +74,14 @@
               <span class="banner-snow banner-snow-one">❄</span>
               <span class="banner-snow banner-snow-two">✳</span>
               <span class="banner-snow banner-snow-three">❄</span>
-              <span class="banner-tree">🎄</span>
+              <svg class="banner-tree" viewBox="0 0 42 58">
+                <path d="M21 5 10 21h7L6 35h9L2 49h38L27 35h9L25 21h7Z" />
+                <path class="banner-tree-snow" d="m11 21 10-13 9 13M7 35l14-17 13 17M3 49l18-22 18 22" />
+                <path class="banner-tree-trunk" d="M18 45h6v11h-6z" />
+                <path class="banner-tree-star" d="m21 0 2 3 4 .5-3 3 .7 4.2-3.7-2-3.7 2L18 6.5l-3-3 4-.5Z" />
+                <circle class="banner-tree-light" cx="15" cy="31" r="1.5" />
+                <circle class="banner-tree-light" cx="27" cy="39" r="1.5" />
+              </svg>
               <span class="banner-snow banner-snow-four">✳</span>
             </div>
           } @else if (holidayTheme === 'kings') {
@@ -167,14 +174,13 @@
           </div>
         } @else if (holidayTheme === 'christmas') {
           <div class="holiday-scene christmas-scene" aria-hidden="true">
-            <span class="snowflake snowflake-one">✳</span>
-            <span class="snowflake snowflake-two">❄</span>
-            <span class="snowflake snowflake-three">✳</span>
-            <svg class="holiday-tree" viewBox="0 0 52 72">
-              <path d="m26 3 8 17h-5l12 15h-8l14 17H5l14-17h-8l12-15h-5Z" />
-              <path class="tree-trunk" d="M22 52h8v15h-8z" />
-              <path class="tree-star" d="m26 0 2 4 4 .5-3 3 .7 4.2-3.7-2-3.7 2 .7-4.2-3-3 4-.5Z" />
-            </svg>
+            <img class="christmas-landscape" src="/assets/images/christmas-login-scene.svg" alt="" />
+            <span class="snowflake snowflake-one"></span>
+            <span class="snowflake snowflake-two"></span>
+            <span class="snowflake snowflake-three"></span>
+            <span class="snowflake snowflake-four"></span>
+            <span class="snowflake snowflake-five"></span>
+            <span class="snowflake snowflake-six"></span>
           </div>
         } @else if (holidayTheme === 'kings') {
           <div class="holiday-scene kings-scene" aria-hidden="true">

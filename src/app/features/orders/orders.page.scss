@@ -1995,6 +1995,123 @@
           }
         }
 
+        .orders-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .order-card {
+          min-width: 0;
+        }
+
+        :root[data-theme='light'] .orders-section,
+        :root[data-theme='light'] .section-toolbar,
+        :root[data-theme='light'] .search-field {
+          border-color: #e7e5e1;
+          background: #fff;
+        }
+
+        :root[data-theme='light'] .filter-list button {
+          color: #414141;
+
+          &:hover {
+            background: #f7f5f2;
+          }
+
+          &.active {
+            background: #fff0e5;
+            color: #df5b0d;
+          }
+        }
+
+        :root[data-theme='light'] .filter-count {
+          background: #f1efeb;
+          color: #414141;
+        }
+
+        :root[data-theme='light'] .order-card {
+          border: 1px solid #e8e5e0;
+          border-top: 4px solid var(--order-accent);
+          border-radius: 12px;
+          background: #fff;
+          box-shadow: 0 3px 12px rgba(35, 29, 22, 0.07);
+
+          &:hover {
+            box-shadow: 0 8px 20px rgba(35, 29, 22, 0.12);
+          }
+        }
+
+        :root[data-theme='light'] .card-header,
+        :root[data-theme='light'] .card-footer {
+          border-color: #ece9e4;
+        }
+
+        :root[data-theme='light'] .location-badge {
+          border-color: transparent;
+          background: #fff0e2;
+          color: #70411f;
+        }
+
+        :root[data-theme='light'] .order-id-link {
+          color: #e35e0d;
+        }
+
+        :root[data-theme='light'] .card-body {
+          align-items: stretch;
+          flex-direction: column;
+        }
+
+        :root[data-theme='light'] .status-wrapper {
+          display: flex;
+          justify-content: center;
+        }
+
+        :root[data-theme='light'] .status-pill {
+          border-radius: 8px;
+          background: #fff0d9;
+          color: #a45b06;
+
+          &.status-en_preparacion {
+            background: #fff0df;
+            color: #c65a0e;
+          }
+
+          &.status-servido,
+          &.status-pagado {
+            background: #eaf5e4;
+            color: #367329;
+          }
+
+          &.status-cancelado {
+            background: #fdebe8;
+            color: #ad4136;
+          }
+        }
+
+        :root[data-theme='light'] .card-actions {
+          .print-action {
+            border-color: #e8e5e0;
+            background: #fff;
+            color: #333;
+          }
+
+          .cancel-action {
+            border-color: #f0c8bf;
+            color: #c84237;
+          }
+        }
+
+        @media (max-width: 850px) {
+          .orders-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+        }
+
+        @media (max-width: 640px) {
+          .orders-grid {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+
         .quiet-button.close-top {
           width: 40px;
           height: 40px;

@@ -120,7 +120,7 @@ export interface PaymentCorrectionTender {
   amount: number;
 }
 
-export type OrderInvoiceStatus = 'pendiente' | 'firmada' | 'transmitiendo' | 'en_proceso' | 'autorizada' | 'rechazada' | 'error';
+export type OrderInvoiceStatus = 'pendiente' | 'firmada' | 'transmitiendo' | 'en_proceso' | 'autorizada' | 'rechazada' | 'error' | 'externa';
 
 export interface OrderInvoice {
   id: number;
@@ -403,11 +403,11 @@ export class SalesService {
     return this.invokeInvoiceFunction({ action: 'emit', ...input });
   }
 
-  async saveInvoiceRequest(input: OrderInvoiceRequest): Promise<void> {
+  async saveInvoiceRequest(input: OrderInvoiceRequest): Promise<number> {
     const client = this.supabase.client;
     if (!client) throw new Error('Configura Supabase antes de guardar la solicitud de factura.');
 
-    const { error } = await client.rpc('request_order_invoice', {
+    const { data, error } = await client.rpc('request_order_invoice', {
       p_order_id: input.orderId,
       p_buyer_id_type: input.buyerIdType,
       p_buyer_id_number: input.buyerIdNumber,
@@ -416,6 +416,24 @@ export class SalesService {
       p_buyer_address: input.buyerAddress,
       p_card_payment_kind: input.cardPaymentKind,
     });
+    if (error) throw error;
+    const invoiceId = Number(data);
+    if (!Number.isSafeInteger(invoiceId) || invoiceId <= 0) {
+      throw new Error('La base de datos no devolvió el identificador de la solicitud.');
+    }
+    return invoiceId;
+  }
+
+  async markInvoiceExternallyIssued(invoiceId: number): Promise<void> {
+    const client = this.supabase.client;
+    if (!client) throw new Error('Configura Supabase antes de actualizar la solicitud de factura.');
+
+    const { error } = await client.rpc('mark_order_invoice_external', {
+      p_invoice_id: invoiceId,
+    });
+    if (error?.code === 'PGRST202' || error?.code === '42883') {
+      throw new Error('La opción aún no está habilitada en Supabase. Aplica la migración 202612090002_external_invoice_status.sql y vuelve a cargar la página.');
+    }
     if (error) throw error;
   }
 

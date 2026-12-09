@@ -1,4 +1,4 @@
-<section class="dashboard-page">
+<section class="dashboard-page min-h-full">
   <header class="page-heading">
     <div>
       <p class="eyebrow">{{ today }}</p>
@@ -121,7 +121,7 @@
   }
 
   <section class="metric-grid" aria-label="Indicadores financieros">
-    <article class="metric-card metric-sales">
+    <article class="metric-card metric-sales transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-400/40 hover:shadow-lg hover:shadow-sky-950/30">
       <div class="metric-topline">
         <span>Ventas cobradas</span><span class="metric-icon" aria-hidden="true">$</span>
       </div>
@@ -130,7 +130,7 @@
       }}</strong>
       <span class="metric-caption">{{ paidOrders().length }} pedidos pagados en el período</span>
     </article>
-    <article class="metric-card metric-additional-income">
+    <article class="metric-card metric-additional-income transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-400/40 hover:shadow-lg hover:shadow-sky-950/30">
       <div class="metric-topline">
         <span>Ingresos adicionales</span><span class="metric-icon" aria-hidden="true">↗</span>
       </div>
@@ -139,7 +139,7 @@
       }}</strong>
       <span class="metric-caption">{{ additionalIncome().length }} ingresos registrados en el período</span>
     </article>
-    <article class="metric-card metric-expenses">
+    <article class="metric-card metric-expenses transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-400/40 hover:shadow-lg hover:shadow-sky-950/30">
       <div class="metric-topline">
         <span>Total de egresos</span><span class="metric-icon" aria-hidden="true">−</span>
       </div>
@@ -148,7 +148,7 @@
       }}</strong>
       <span class="metric-caption">{{ expenses().length }} gastos registrados</span>
     </article>
-    <article class="metric-card metric-net">
+    <article class="metric-card metric-net transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-400/40 hover:shadow-lg hover:shadow-sky-950/30">
       <div class="metric-topline">
         <span>Balance neto</span><span class="metric-icon" aria-hidden="true">↗</span>
       </div>
@@ -157,7 +157,7 @@
       }}</strong>
       <span class="metric-caption">{{ formatPercent(profitMargin()) }} de margen sobre ingresos</span>
     </article>
-    <article class="metric-card metric-average">
+    <article class="metric-card metric-average transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-400/40 hover:shadow-lg hover:shadow-sky-950/30">
       <div class="metric-topline">
         <span>Ticket promedio</span><span class="metric-icon" aria-hidden="true">▤</span>
       </div>
@@ -168,7 +168,7 @@
     </article>
   </section>
 
-  <section class="chart-panel" aria-labelledby="chart-heading">
+  <section class="chart-panel transition-all duration-200 hover:border-sky-400/30" aria-labelledby="chart-heading">
     <div class="chart-heading">
       <div>
         <p class="eyebrow">COMPORTAMIENTO DEL NEGOCIO</p>
@@ -257,7 +257,7 @@
     }
   </section>
 
-  <section class="chart-panel monthly-comparison-panel" aria-labelledby="monthly-chart-heading">
+  <section class="chart-panel monthly-comparison-panel transition-all duration-200 hover:border-sky-400/30" aria-labelledby="monthly-chart-heading">
     <div class="chart-heading monthly-chart-heading">
       <div>
         <p class="eyebrow">TENDENCIA FINANCIERA</p>
@@ -342,7 +342,7 @@
   </section>
 
   <section class="insights-grid" aria-label="Desgloses del período">
-    <article class="insight-panel payment-panel">
+    <article class="insight-panel payment-panel transition-all duration-200 hover:border-sky-400/30">
       <header class="insight-heading">
         <div>
           <p class="eyebrow">INGRESOS</p>
@@ -393,7 +393,7 @@
       }
     </article>
 
-    <article class="insight-panel products-panel">
+    <article class="insight-panel products-panel transition-all duration-200 hover:border-sky-400/30">
       <header class="insight-heading">
         <div>
           <p class="eyebrow">PRODUCTOS</p>
@@ -422,17 +422,17 @@
 
   @if (profile()?.role === 'Administrador' || profile()?.role === 'Operador') {
   <section class="operations-strip" aria-label="Actividad actual del restaurante">
-    <article>
+    <article class="transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-400/30">
       <span class="operation-icon" aria-hidden="true">◷</span><span>Pedidos activos</span
       ><strong>{{ activeOrderCount() ?? '…' }}</strong
       ><small>En preparación o servidos</small>
     </article>
-    <article>
+    <article class="transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-400/30">
       <span class="operation-icon operation-tables" aria-hidden="true">⌂</span
       ><span>Mesas ocupadas</span><strong>{{ occupiedTableCount() ?? '…' }}</strong
       ><small>Ocupación actual</small>
     </article>
-    <article>
+    <article class="transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-400/30">
       <span class="operation-icon operation-products" aria-hidden="true">◈</span
       ><span>Productos disponibles</span><strong>{{ availableProductCount() ?? '…' }}</strong
       ><small>Activos en el menú</small>
@@ -441,7 +441,7 @@
   }
 
   @if (profile()?.role === 'Administrador' || profile()?.role === 'Operador') {
-  <section class="orders-panel" aria-labelledby="orders-heading">
+  <section class="orders-panel transition-all duration-200 hover:border-sky-400/30" aria-labelledby="orders-heading">
     <div class="section-heading">
       <div>
         <p class="eyebrow">ACTIVIDAD DEL PERÍODO</p>
@@ -490,7 +490,7 @@
     }
   </section>
 
-  <aside class="quick-panel">
+  <aside class="quick-panel transition-all duration-200 hover:border-sky-400/30">
     <div>
       <p class="eyebrow">ACCESO RÁPIDO</p>
       <h2>Áreas de trabajo</h2>

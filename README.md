@@ -16,7 +16,7 @@ Abre `http://localhost:4200/`.
 La URL y la clave pública están en `src/environments/environment.ts`. En el frontend solo debe usarse la publishable key o la clave `anon`; nunca añadas `service_role` ni credenciales PostgreSQL.
 
 1. En Supabase Auth, crea un usuario por cada empleado, usando el mismo correo que aparece en `public.users.email`. Configura una clave alfanumérica propia de 6 a 12 caracteres (solo letras y números) como contraseña de Auth y confirma la cuenta. No reutilices claves de prueba.
-2. Aplica las migraciones del proyecto con `npx supabase db push`. La primera agrega `username`, el vínculo con Auth, RLS y las funciones transaccionales; las siguientes habilitan las escrituras de administración y la RPC auditada de inventario.
+2. Aplica las migraciones del proyecto con `npx supabase db push`. La primera agrega `username`, el vínculo con Auth, RLS y las funciones transaccionales; las siguientes habilitan las escrituras de administración, la RPC auditada de inventario y los campos públicos del Menú Digital.
 3. Instala y autentica Supabase CLI, enlaza el proyecto y despliega la función. `supabase login` solicitará un Access Token creado en el dashboard; introdúcelo directamente en el terminal, nunca en el código ni en el chat:
 
 ```bash
@@ -108,11 +108,12 @@ Los roles `admin` y `caja`/`cajero` pueden consultar todos los pedidos; `mesero`
 
 ## Interfaz
 
+- Tailwind CSS está disponible en las plantillas Angular; las utilidades se generan desde `src`, sin activar el reset Preflight para conservar los estilos actuales.
 - `/login`: acceso independiente con usuario y PIN.
 - `/pedidos`: carrito, selección de mesa y estados de cocina.
 - `/ventas`: consulta y cobro de pedidos servidos; se puede pagar toda la cuenta o repartir productos/cantidades por persona, combinando efectivo, tarjeta y transferencia. Al cobrar se puede marcar la solicitud de factura; la pestaña **Facturas** muestra pedidos en espera, solicitudes y comprobantes SRI, con filtros por estado y fecha. El tab Ingresos adicionales permite registrar, editar y eliminar ingresos manuales en efectivo o transferencia, consultar el desglose por fecha, método y origen, y ver el número de movimientos en la pestaña.
 - `/reservas`: registra y administra reservas con cliente, mesa, fecha, hora, número de personas y abono opcional en efectivo o transferencia. Los abonos se contabilizan como ingresos adicionales de la caja abierta; está disponible para Administrador y Operador.
-- `/productos`: CRUD de productos, categorías y promociones, solo para `admin`. Las categorías se pueden ocultar de los pedidos; cada producto debe pertenecer a una. Las promociones se guardan como referencia y no se aplican a pedidos ni ventas.
+- `/productos`: CRUD de productos, categorías y promociones, solo para `admin`. Las categorías y productos tienen opciones independientes para pedidos y para el Menú Digital externo; cada producto debe pertenecer a una categoría. Las promociones son ofertas independientes con precio y días semanales, y se pueden activar u ocultar del Menú Digital externo; no modifican pedidos ni ventas.
 - `/mesas`: CRUD de mesas y capacidades, solo para `admin`.
 - `/inventario`: stock y registro auditable de entradas, salidas y ajustes; el historial no se elimina.
 - `/personal`: perfiles y roles; los empleados se desactivan para conservar sus pedidos históricos.

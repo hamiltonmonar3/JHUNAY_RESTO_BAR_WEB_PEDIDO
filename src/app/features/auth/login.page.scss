@@ -65,6 +65,18 @@
     --orb-one: rgba(24, 132, 84, 0.29);
     --orb-two: rgba(211, 59, 54, 0.18);
     --shadow-accent: rgba(204, 65, 53, 0.25);
+
+    &.light-mode {
+      background:
+        radial-gradient(ellipse at 50% 37%, rgba(255, 255, 255, 0.94), transparent 49%),
+        linear-gradient(145deg, #eef6f1 0%, #f8f6f1 58%, #f2e8de 100%);
+    }
+
+    .holiday-badge {
+      border-color: rgba(41, 126, 78, 0.28);
+      background: rgba(41, 126, 78, 0.08);
+      color: #267449;
+    }
   }
 
   &[data-holiday='kings'] {
@@ -301,9 +313,37 @@
     position: absolute;
     right: 2%;
     bottom: 0;
-    font-size: clamp(20px, 6vw, 31px);
-    filter: drop-shadow(0 0 5px rgba(255, 227, 151, 0.85));
-    animation: banner-pumpkin-glow 2.5s ease-in-out infinite alternate;
+    width: clamp(23px, 6%, 34px);
+    height: 45%;
+    overflow: visible;
+    fill: #176b44;
+    stroke: #f4d184;
+    stroke-width: 1;
+    filter: drop-shadow(0 0 5px rgba(255, 227, 151, 0.7));
+    animation: tree-glow 2.8s ease-in-out infinite alternate;
+  }
+
+  .banner-tree-snow {
+    fill: none;
+    stroke: #f1fbff;
+    stroke-linecap: round;
+    stroke-width: 2;
+  }
+
+  .banner-tree-trunk {
+    fill: #75452d;
+    stroke: none;
+  }
+
+  .banner-tree-star {
+    fill: #ffe28c;
+    stroke: none;
+  }
+
+  .banner-tree-light {
+    fill: #ffd879;
+    stroke: none;
+    filter: drop-shadow(0 0 3px #ffd879);
   }
 }
 
@@ -477,53 +517,73 @@
 }
 
 .christmas-scene {
+  height: 116px;
+  margin-bottom: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  border-radius: 12px;
+  background: #19374e;
+  box-shadow:
+    0 10px 24px rgba(17, 47, 64, 0.16),
+    inset 0 1px rgba(255, 255, 255, 0.22);
+
+  .christmas-landscape {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
   .snowflake {
     position: absolute;
-    top: -35%;
-    color: #fff;
-    font-size: 14px;
-    text-shadow: 0 0 8px rgba(203, 239, 255, 0.9);
-    animation: snowfall 6s linear infinite;
+    top: -6px;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 7px 2px rgba(226, 246, 255, 0.7);
+    animation: snowfall 7s linear infinite;
   }
 
   .snowflake-one {
-    left: 20%;
+    left: 13%;
+    animation-delay: -1.2s;
   }
 
   .snowflake-two {
-    left: 72%;
-    font-size: 18px;
-    animation-delay: -2.4s;
-    animation-duration: 7s;
+    left: 31%;
+    width: 4px;
+    height: 4px;
+    animation-delay: -4.6s;
+    animation-duration: 8s;
   }
 
   .snowflake-three {
-    left: 88%;
-    font-size: 10px;
-    animation-delay: -4s;
-    animation-duration: 5s;
+    left: 53%;
+    animation-delay: -3.4s;
+    animation-duration: 6s;
   }
 
-  .holiday-tree {
-    position: absolute;
-    right: 3%;
-    bottom: 0;
-    width: 22px;
-    height: 30px;
-    fill: #176b44;
-    stroke: #f4d184;
-    stroke-width: 1.5;
-    animation: tree-glow 2.5s ease-in-out infinite alternate;
+  .snowflake-four {
+    left: 70%;
+    width: 2px;
+    height: 2px;
+    animation-delay: -5.2s;
+    animation-duration: 9s;
   }
 
-  .tree-trunk {
-    fill: #81512b;
-    stroke: none;
+  .snowflake-five {
+    left: 84%;
+    animation-delay: -2.6s;
   }
 
-  .tree-star {
-    fill: #ffe28c;
-    stroke: none;
+  .snowflake-six {
+    left: 94%;
+    width: 4px;
+    height: 4px;
+    animation-delay: -6.1s;
+    animation-duration: 8.5s;
   }
 }
 

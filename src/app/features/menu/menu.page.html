@@ -27,7 +27,7 @@
       @else if (filteredProducts().length === 0) { <div class="empty-state">No se encontraron productos.</div> }
       @else {
         <div class="table-scroll"><table>
-          <thead><tr><th>Producto</th><th>Categoría</th><th class="numeric">Precio</th><th>Disponible</th><th>Top ventas</th><th>Existencia</th><th class="actions-heading">Acciones</th></tr></thead>
+          <thead><tr><th>Producto</th><th>Categoría</th><th class="numeric">Precio</th><th>Disponible pedidos</th><th>Menú Digital</th><th>Top ventas</th><th>Existencia</th><th class="actions-heading">Acciones</th></tr></thead>
           <tbody>
             @for (product of productsPagination.visible(filteredProducts()); track product.id) {
               <tr>
@@ -35,6 +35,7 @@
                 <td>{{ categoryNameFor(product.category_id) }}</td>
                 <td class="numeric amount">{{ formatCurrency(product.price) }}</td>
                 <td><span class="availability" [class.unavailable]="!product.is_available">{{ product.is_available ? 'Sí' : 'No' }}</span></td>
+                <td><span class="availability" [class.unavailable]="!product.is_visible_in_digital_menu">{{ product.is_visible_in_digital_menu ? 'Visible' : 'Oculto' }}</span></td>
                 <td><span class="availability" [class.unavailable]="!product.top_viewer">{{ product.top_viewer ? 'Sí' : 'No' }}</span></td>
                 <td>{{ product.track_stock ? product.current_stock : 'Sin control' }}</td>
                 <td class="admin-actions">
@@ -61,10 +62,10 @@
       @if (loading()) { <div class="empty-state">Cargando categorías…</div> }
       @else {
         <div class="table-scroll"><table>
-          <thead><tr><th>Categoría</th><th>Descripción</th><th>Disponible para pedidos</th><th class="actions-heading">Acciones</th></tr></thead>
+          <thead><tr><th>Categoría</th><th>Descripción</th><th>Disponible para pedidos</th><th>Menú Digital</th><th class="actions-heading">Acciones</th></tr></thead>
           <tbody>
             @for (category of categoriesPagination.visible(categories()); track category.id) {
-              <tr><td><strong>{{ category.name }}</strong></td><td>{{ category.description || '—' }}</td><td><span class="availability" [class.unavailable]="!category.is_available_for_orders">{{ category.is_available_for_orders ? 'Sí' : 'No' }}</span></td><td class="admin-actions">
+              <tr><td><strong>{{ category.name }}</strong></td><td>{{ category.description || '—' }}</td><td><span class="availability" [class.unavailable]="!category.is_available_for_orders">{{ category.is_available_for_orders ? 'Sí' : 'No' }}</span></td><td><span class="availability" [class.unavailable]="!category.is_visible_in_digital_menu">{{ category.is_visible_in_digital_menu ? 'Visible' : 'Oculta' }}</span></td><td class="admin-actions">
                 <button class="table-action-button table-action-edit" type="button" (click)="openCategoryForm(category)" aria-label="Editar categoría" data-tooltip="Editar categoría">
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5 4 4M4 20l4.3-1L18.7 8.6a2.1 2.1 0 0 0-3-3L5.3 16 4 20Z"/></svg>
                 </button>
@@ -72,7 +73,7 @@
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>
                 </button>
               </td></tr>
-            } @empty { <tr><td colspan="4" class="empty-cell">Aún no hay categorías.</td></tr> }
+            } @empty { <tr><td colspan="5" class="empty-cell">Aún no hay categorías.</td></tr> }
           </tbody>
         </table></div>
         <app-table-pagination [totalItems]="categories().length"
@@ -88,15 +89,15 @@
       @else if (promotions().length === 0) { <div class="empty-state">Aún no hay promociones.</div> }
       @else {
         <div class="table-scroll"><table>
-          <thead><tr><th>Promoción</th><th>Aplica a</th><th class="numeric">Descuento</th><th>Vigencia</th><th>Activa</th><th class="actions-heading">Acciones</th></tr></thead>
+          <thead><tr><th>Promoción</th><th class="numeric">Precio</th><th>Días</th><th>Activa</th><th>Menú Digital</th><th class="actions-heading">Acciones</th></tr></thead>
           <tbody>
             @for (promotion of promotionsPagination.visible(promotions()); track promotion.id) {
               <tr>
                 <td><strong>{{ promotion.name }}</strong><small class="cell-description">{{ promotion.description || 'Sin descripción' }}</small></td>
-                <td>{{ promotionTargetLabel(promotion) }}</td>
-                <td class="numeric amount">{{ promotionDiscountLabel(promotion) }}</td>
-                <td>{{ promotion.start_date || '—' }} / {{ promotion.end_date || '—' }}</td>
+                <td class="numeric amount">{{ promotion.price === null ? '—' : formatPromotionPrice(promotion.price) }}</td>
+                <td>{{ promotionDaysLabel(promotion) }}</td>
                 <td><span class="availability" [class.unavailable]="!promotion.is_active">{{ promotion.is_active ? 'Sí' : 'No' }}</span></td>
+                <td><span class="availability" [class.unavailable]="!promotion.is_visible">{{ promotion.is_visible ? 'Visible' : 'Oculta' }}</span></td>
                 <td class="admin-actions">
                   <button class="table-action-button table-action-edit" type="button" (click)="openPromotionForm(promotion)" aria-label="Editar promoción" data-tooltip="Editar promoción">
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5 4 4M4 20l4.3-1L18.7 8.6a2.1 2.1 0 0 0-3-3L5.3 16 4 20Z"/></svg>
@@ -129,6 +130,7 @@
         <label>Descripción<textarea name="productDescription" rows="3" [(ngModel)]="productDescription"></textarea></label>
         <div class="admin-form-grid"><label>Precio<input name="productPrice" type="number" min="0.01" step="0.01" required [(ngModel)]="productPrice" /></label><label>URL de imagen<input name="productImage" type="url" [(ngModel)]="productImage" /></label></div>
         <label class="admin-check"><input name="productAvailable" type="checkbox" [(ngModel)]="productAvailable" /> Disponible para pedidos</label>
+        <label class="admin-check"><input name="productVisibleInDigitalMenu" type="checkbox" [(ngModel)]="productVisibleInDigitalMenu" /> Disponible en Menú Digital</label>
         <label class="admin-check"><input name="productTopViewer" type="checkbox" [(ngModel)]="productTopViewer" /> Mostrar en productos más vendidos</label>
         <label class="admin-check"><input name="productTracksStock" type="checkbox" [(ngModel)]="productTracksStock" /> Controlar existencia</label>
         @if (productTracksStock) { <div class="admin-form-grid"><label>Existencia actual<input name="productStock" type="number" min="0" step="1" [(ngModel)]="productStock" /></label><label>Mínimo de alerta<input name="productMinStock" type="number" min="0" step="1" [(ngModel)]="productMinStock" /></label></div> }
@@ -147,6 +149,7 @@
         <label>Nombre<input name="categoryName" required maxlength="100" [(ngModel)]="categoryName" /></label>
         <label>Descripción<textarea name="categoryDescription" rows="3" [(ngModel)]="categoryDescription"></textarea></label>
         <label class="admin-check"><input name="categoryAvailableForOrders" type="checkbox" [(ngModel)]="categoryAvailableForOrders" /> Disponible para pedidos</label>
+        <label class="admin-check"><input name="categoryVisibleInDigitalMenu" type="checkbox" [(ngModel)]="categoryVisibleInDigitalMenu" /> Disponible en Menú Digital</label>
         <footer class="modal-footer"><button class="secondary-button" type="button" (click)="closeForms()">Cancelar</button><button class="primary-button" type="submit" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar categoría' }}</button></footer>
       </form>
     </section>
@@ -161,20 +164,17 @@
       <form class="admin-form" (ngSubmit)="savePromotion()">
         <label>Nombre<input name="promotionName" required maxlength="150" [(ngModel)]="promotionName" /></label>
         <label>Descripción<textarea name="promotionDescription" rows="2" [(ngModel)]="promotionDescription"></textarea></label>
-        <div class="admin-form-grid">
-          <label>Tipo de descuento<select name="promotionDiscountType" [(ngModel)]="promotionDiscountType"><option value="percentage">Porcentaje (%)</option><option value="fixed">Monto fijo (S/)</option></select></label>
-          <label>Valor<input name="promotionDiscountValue" type="number" min="0.01" step="0.01" required [(ngModel)]="promotionDiscountValue" /></label>
-        </div>
-        <div class="admin-form-grid">
-          <label>Producto específico<select name="promotionProductId" [(ngModel)]="promotionProductId"><option value="">— Ninguno —</option>@for (product of products(); track product.id) { <option [value]="product.id">{{ product.name }}</option> }</select></label>
-          <label>O categoría completa<select name="promotionCategoryId" [(ngModel)]="promotionCategoryId"><option value="">— Ninguna —</option>@for (category of categories(); track category.id) { <option [value]="category.id">{{ category.name }}</option> }</select></label>
-        </div>
-        <p class="field-hint">Elige solo un producto o solo una categoría. La promoción queda guardada como referencia y no modifica pedidos ni ventas.</p>
-        <div class="admin-form-grid">
-          <label>Desde<input name="promotionStartDate" type="date" [(ngModel)]="promotionStartDate" /></label>
-          <label>Hasta<input name="promotionEndDate" type="date" [(ngModel)]="promotionEndDate" /></label>
-        </div>
+        <label>Precio promocional<input name="promotionPrice" type="number" min="0.01" step="0.01" required [(ngModel)]="promotionPrice" /></label>
+        <fieldset class="promotion-weekdays">
+          <legend>Día(s) de la promoción</legend>
+          <div class="promotion-weekday-options">
+            @for (weekday of promotionWeekdays; track weekday.value) {
+              <label><input type="checkbox" [checked]="promotionDays.includes(weekday.value)" (change)="togglePromotionDay(weekday.value, $event)" />{{ weekday.label }}</label>
+            }
+          </div>
+        </fieldset>
         <label class="admin-check"><input name="promotionActive" type="checkbox" [(ngModel)]="promotionActive" /> Promoción activa</label>
+        <label class="admin-check"><input name="promotionVisible" type="checkbox" [(ngModel)]="promotionVisible" /> Visible en Menú Digital</label>
         <footer class="modal-footer"><button class="secondary-button" type="button" (click)="closeForms()">Cancelar</button><button class="primary-button" type="submit" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar promoción' }}</button></footer>
       </form>
     </section>

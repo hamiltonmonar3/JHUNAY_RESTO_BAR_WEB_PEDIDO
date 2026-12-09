@@ -1379,14 +1379,14 @@
 
     &:hover {
       color: var(--ink);
-      background: color-mix(in srgb, var(--orange) 8%, transparent);
+      background: rgba(255, 255, 255, 0.04);
     }
 
     &.active {
       border-radius: 8px;
       border-bottom-color: transparent;
-      background: color-mix(in srgb, var(--orange) 14%, var(--paper));
-      color: var(--orange);
+      background: #fff0e5;
+      color: #df5b0d;
     }
   }
 }
@@ -1449,17 +1449,17 @@
   }
 
   .metric-sales {
-    border-color: color-mix(in srgb, #d88942 36%, var(--line));
+    border-color: color-mix(in srgb, #68c58a 36%, var(--line));
     background:
       radial-gradient(
         ellipse at 100% 0%,
-        color-mix(in srgb, #e8a34f 24%, transparent),
+        color-mix(in srgb, #68c58a 24%, transparent),
         transparent 58%
       ),
-      color-mix(in srgb, #e8a34f 8%, var(--paper));
+      color-mix(in srgb, #68c58a 8%, var(--paper));
 
     strong {
-      color: color-mix(in srgb, #bd6c22 78%, var(--ink));
+      color: color-mix(in srgb, #237447 78%, var(--ink));
     }
   }
 
@@ -1743,22 +1743,27 @@
     font-size: 26px;
   }
 
-  .sales-tabs {
-    display: flex;
+  .sales-tabs:not(.invoice-status-tabs) {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 4px;
-    flex-wrap: wrap;
+    padding: 5px;
 
     button {
       display: flex;
       min-width: 0;
-      flex: 0 0 auto;
+      min-height: 44px;
       align-items: center;
-      justify-content: flex-start;
-      padding: 6px 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 3px;
+      padding: 6px 4px;
       font-size: 11px;
       line-height: 1.2;
-      text-align: left;
-      white-space: nowrap;
+      text-align: center;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
   }
 
@@ -1988,6 +1993,7 @@
 
 .sales-section {
   border-radius: 14px;
+  border: 1px solid var(--line);
   background: var(--paper);
   box-shadow: 0 5px 18px rgba(39, 24, 13, 0.08);
 }

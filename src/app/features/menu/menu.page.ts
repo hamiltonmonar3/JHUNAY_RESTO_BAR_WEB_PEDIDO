@@ -1,6 +1,6 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MenuCategory, MenuProduct, MenuPromotion, MenuService, PromotionDiscountType } from './menu.service';
+import { MenuCategory, MenuProduct, MenuPromotion, MenuService } from './menu.service';
 import { TablePaginationComponent, TablePaginationState } from '../../shared/table-pagination';
 import { roundCurrencyForDisplay } from '../../shared/currency';
 
@@ -47,6 +47,7 @@ export class MenuPage implements OnInit {
   protected productPrice = 0;
   protected productImage = '';
   protected productAvailable = true;
+  protected productVisibleInDigitalMenu = true;
   protected productTopViewer = true;
   protected productTracksStock = false;
   protected productStock = 0;
@@ -55,6 +56,7 @@ export class MenuPage implements OnInit {
   protected categoryName = '';
   protected categoryDescription = '';
   protected categoryAvailableForOrders = true;
+  protected categoryVisibleInDigitalMenu = true;
 
   protected onSearchChange(value: string): void {
     this.search.set(value);
@@ -69,13 +71,19 @@ export class MenuPage implements OnInit {
   protected promotionId: number | null = null;
   protected promotionName = '';
   protected promotionDescription = '';
-  protected promotionDiscountType: PromotionDiscountType = 'percentage';
-  protected promotionDiscountValue = 0;
-  protected promotionProductId = '';
-  protected promotionCategoryId = '';
-  protected promotionStartDate = '';
-  protected promotionEndDate = '';
+  protected promotionPrice = 0;
+  protected promotionDays: number[] = [];
   protected promotionActive = true;
+  protected promotionVisible = true;
+  protected readonly promotionWeekdays = [
+    { value: 1, label: 'Lunes' },
+    { value: 2, label: 'Martes' },
+    { value: 3, label: 'Miércoles' },
+    { value: 4, label: 'Jueves' },
+    { value: 5, label: 'Viernes' },
+    { value: 6, label: 'Sábado' },
+    { value: 7, label: 'Domingo' },
+  ];
 
   ngOnInit(): void {
     void this.loadMenu();
@@ -108,6 +116,7 @@ export class MenuPage implements OnInit {
     this.productPrice = product?.price ?? 0;
     this.productImage = product?.image_url ?? '';
     this.productAvailable = product?.is_available ?? true;
+    this.productVisibleInDigitalMenu = product?.is_visible_in_digital_menu ?? true;
     this.productTopViewer = product?.top_viewer ?? true;
     this.productTracksStock = product?.track_stock ?? false;
     this.productStock = product?.current_stock ?? 0;
@@ -134,6 +143,7 @@ export class MenuPage implements OnInit {
         price: Number(this.productPrice),
         image_url: this.productImage,
         is_available: this.productAvailable,
+        is_visible_in_digital_menu: this.productVisibleInDigitalMenu,
         top_viewer: this.productTopViewer,
         track_stock: this.productTracksStock,
         current_stock: Number(this.productStock),
@@ -153,6 +163,7 @@ export class MenuPage implements OnInit {
     this.categoryName = category?.name ?? '';
     this.categoryDescription = category?.description ?? '';
     this.categoryAvailableForOrders = category?.is_available_for_orders ?? true;
+    this.categoryVisibleInDigitalMenu = category?.is_visible_in_digital_menu ?? true;
     this.showCategoryForm.set(true);
     this.errorMessage.set('');
   }
@@ -166,6 +177,7 @@ export class MenuPage implements OnInit {
         name: this.categoryName,
         description: this.categoryDescription,
         is_available_for_orders: this.categoryAvailableForOrders,
+        is_visible_in_digital_menu: this.categoryVisibleInDigitalMenu,
       });
       this.showCategoryForm.set(false);
       await this.loadMenu();
@@ -200,20 +212,29 @@ export class MenuPage implements OnInit {
     this.promotionId = promotion?.id ?? null;
     this.promotionName = promotion?.name ?? '';
     this.promotionDescription = promotion?.description ?? '';
-    this.promotionDiscountType = promotion?.discount_type ?? 'percentage';
-    this.promotionDiscountValue = promotion?.discount_value ?? 0;
-    this.promotionProductId = promotion?.product_id ? String(promotion.product_id) : '';
-    this.promotionCategoryId = promotion?.category_id ? String(promotion.category_id) : '';
-    this.promotionStartDate = promotion?.start_date ? promotion.start_date.slice(0, 10) : '';
-    this.promotionEndDate = promotion?.end_date ? promotion.end_date.slice(0, 10) : '';
+    this.promotionPrice = promotion?.price ?? 0;
+    this.promotionDays = [...(promotion?.promo_days ?? [])];
     this.promotionActive = promotion?.is_active ?? true;
+    this.promotionVisible = promotion?.is_visible ?? true;
     this.showPromotionForm.set(true);
     this.errorMessage.set('');
   }
 
+  protected togglePromotionDay(day: number, event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    this.promotionDays = checked
+      ? [...new Set([...this.promotionDays, day])].sort((a, b) => a - b)
+      : this.promotionDays.filter((selectedDay) => selectedDay !== day);
+  }
+
   protected async savePromotion(): Promise<void> {
-    if (!this.promotionProductId && !this.promotionCategoryId) {
-      this.errorMessage.set('Selecciona un producto o una categoría para la promoción.');
+    const price = Number(this.promotionPrice);
+    if (!Number.isFinite(price) || price <= 0) {
+      this.errorMessage.set('Ingresa un precio mayor que cero para la promoción.');
+      return;
+    }
+    if (this.promotionDays.length === 0) {
+      this.errorMessage.set('Selecciona al menos un día para la promoción.');
       return;
     }
     this.saving.set(true);
@@ -223,13 +244,10 @@ export class MenuPage implements OnInit {
         id: this.promotionId,
         name: this.promotionName,
         description: this.promotionDescription,
-        discount_type: this.promotionDiscountType,
-        discount_value: Number(this.promotionDiscountValue),
-        product_id: this.promotionProductId ? Number(this.promotionProductId) : null,
-        category_id: this.promotionCategoryId ? Number(this.promotionCategoryId) : null,
-        start_date: this.promotionStartDate || null,
-        end_date: this.promotionEndDate || null,
+        price,
+        promo_days: [...this.promotionDays],
         is_active: this.promotionActive,
+        is_visible: this.promotionVisible,
       });
       this.showPromotionForm.set(false);
       await this.loadMenu();
@@ -250,20 +268,15 @@ export class MenuPage implements OnInit {
     }
   }
 
-  protected promotionTargetLabel(promotion: MenuPromotion): string {
-    if (promotion.product_id) {
-      return this.products().find((product) => product.id === promotion.product_id)?.name ?? `Producto #${promotion.product_id}`;
-    }
-    if (promotion.category_id) {
-      return `Categoría: ${this.categoryNameFor(promotion.category_id)}`;
-    }
-    return '—';
+  protected promotionDaysLabel(promotion: MenuPromotion): string {
+    return this.promotionWeekdays
+      .filter((weekday) => promotion.promo_days.includes(weekday.value))
+      .map((weekday) => weekday.label)
+      .join(', ') || 'Sin días';
   }
 
-  protected promotionDiscountLabel(promotion: MenuPromotion): string {
-    return promotion.discount_type === 'percentage'
-      ? `${promotion.discount_value}%`
-      : this.formatCurrency(promotion.discount_value);
+  protected formatPromotionPrice(value: number): string {
+    return this.money.format(value);
   }
 
   protected categoryNameFor(categoryId: number | null): string {
@@ -282,6 +295,10 @@ export class MenuPage implements OnInit {
   }
 
   private readableError(error: unknown): string {
-    return error instanceof Error ? error.message : 'No se pudo guardar el menú.';
+    if (error instanceof Error) return error.message;
+    if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
+      return error.message;
+    }
+    return 'No se pudo guardar el menú.';
   }
 }
