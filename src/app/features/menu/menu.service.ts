@@ -29,6 +29,7 @@ export interface MenuPromotion {
   name: string;
   description: string | null;
   price: number | null;
+  image_url: string | null;
   promo_days: number[];
   is_active: boolean;
   is_visible: boolean;
@@ -118,7 +119,7 @@ export class MenuService {
     const client = this.requireClient();
     const { data, error } = await client
       .from('promotions')
-      .select('id, name, description, price, promo_days, is_active, is_visible')
+      .select('id, name, description, price, image_url, promo_days, is_active, is_visible')
       .order('id', { ascending: false });
     if (error) throw error;
     const promotions = data as unknown as MenuPromotion[];
@@ -135,6 +136,7 @@ export class MenuService {
       name: input.name.trim(),
       description: input.description?.trim() || null,
       price: input.price,
+      image_url: input.image_url?.trim() || null,
       promo_days: input.promo_days,
       is_active: input.is_active,
       is_visible: input.is_visible,

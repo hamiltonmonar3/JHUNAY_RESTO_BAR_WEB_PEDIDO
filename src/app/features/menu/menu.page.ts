@@ -72,6 +72,7 @@ export class MenuPage implements OnInit {
   protected promotionName = '';
   protected promotionDescription = '';
   protected promotionPrice = 0;
+  protected promotionImage = '';
   protected promotionDays: number[] = [];
   protected promotionActive = true;
   protected promotionVisible = true;
@@ -213,6 +214,7 @@ export class MenuPage implements OnInit {
     this.promotionName = promotion?.name ?? '';
     this.promotionDescription = promotion?.description ?? '';
     this.promotionPrice = promotion?.price ?? 0;
+    this.promotionImage = promotion?.image_url ?? '';
     this.promotionDays = [...(promotion?.promo_days ?? [])];
     this.promotionActive = promotion?.is_active ?? true;
     this.promotionVisible = promotion?.is_visible ?? true;
@@ -245,6 +247,7 @@ export class MenuPage implements OnInit {
         name: this.promotionName,
         description: this.promotionDescription,
         price,
+        image_url: this.promotionImage,
         promo_days: [...this.promotionDays],
         is_active: this.promotionActive,
         is_visible: this.promotionVisible,

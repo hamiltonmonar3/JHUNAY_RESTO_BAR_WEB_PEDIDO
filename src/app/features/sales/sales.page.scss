@@ -1756,14 +1756,26 @@
       min-height: 44px;
       align-items: center;
       justify-content: center;
-      flex-wrap: wrap;
-      gap: 3px;
-      padding: 6px 4px;
-      font-size: 11px;
+      flex-wrap: nowrap;
+      gap: 2px;
+      padding: 6px 2px;
+      font-size: 10px;
       line-height: 1.2;
       text-align: center;
       white-space: normal;
       overflow-wrap: anywhere;
+    }
+
+  }
+
+  .invoice-status-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+
+    button {
+      display: flex;
+      justify-content: flex-start;
     }
   }
 

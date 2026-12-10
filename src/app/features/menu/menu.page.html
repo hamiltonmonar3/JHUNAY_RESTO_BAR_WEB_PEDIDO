@@ -161,10 +161,11 @@
     <section class="admin-modal" role="dialog" aria-modal="true" aria-labelledby="promotion-form-title" (click)="$event.stopPropagation()">
       <header class="modal-heading"><div><h2 id="promotion-form-title">{{ promotionId ? 'Editar promoción' : 'Nueva promoción' }}</h2></div><button class="quiet-button close-top" type="button" (click)="closeForms()" aria-label="Cerrar">×</button></header>
       @if (errorMessage()) { <div class="error-banner" role="alert">{{ errorMessage() }}</div> }
-      <form class="admin-form" (ngSubmit)="savePromotion()">
+      <form class="admin-form promotion-form" (ngSubmit)="savePromotion()">
         <label>Nombre<input name="promotionName" required maxlength="150" [(ngModel)]="promotionName" /></label>
-        <label>Descripción<textarea name="promotionDescription" rows="2" [(ngModel)]="promotionDescription"></textarea></label>
+        <label>Descripción<textarea name="promotionDescription" rows="1" [(ngModel)]="promotionDescription"></textarea></label>
         <label>Precio promocional<input name="promotionPrice" type="number" min="0.01" step="0.01" required [(ngModel)]="promotionPrice" /></label>
+        <label>URL de imagen<input name="promotionImage" type="url" [(ngModel)]="promotionImage" /></label>
         <fieldset class="promotion-weekdays">
           <legend>Día(s) de la promoción</legend>
           <div class="promotion-weekday-options">

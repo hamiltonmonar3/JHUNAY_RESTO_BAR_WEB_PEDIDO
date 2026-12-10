@@ -1294,6 +1294,23 @@ td { height: 48px; padding: 6px 13px; border-top: 1px solid #302720; color: #d5c
 	min-height: 84px;
 }
 
+:root .workspace .admin-page .admin-backdrop .admin-form.promotion-form {
+	gap: 10px;
+}
+
+:root .workspace .admin-page .admin-backdrop .admin-form.promotion-form textarea[name='promotionDescription'] {
+	height: 54px;
+	min-height: 54px;
+}
+
+:root .workspace .admin-page .admin-backdrop .admin-form.promotion-form .promotion-weekdays {
+	padding: 8px 12px 9px;
+}
+
+:root .workspace .admin-page .admin-backdrop .admin-form.promotion-form .modal-footer {
+	padding-top: 8px;
+}
+
 :root .workspace .admin-page .admin-backdrop .admin-form .modal-footer {
 	gap: 9px;
 	padding-top: 15px;

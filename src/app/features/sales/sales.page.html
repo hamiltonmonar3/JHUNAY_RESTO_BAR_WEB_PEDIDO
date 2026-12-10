@@ -634,7 +634,12 @@
                   </button>
                 }
                 @if (row.invoice && isInvoiceRetryable(row.invoice)) {
-                  <button class="primary-button" type="button" (click)="retryInvoice(row.invoice)" [disabled]="invoiceSaving()">
+                  <button
+                    class="primary-button"
+                    type="button"
+                    (click)="retryInvoice(row.invoice)"
+                    [disabled]="invoiceSaving() || row.invoice.status === 'pendiente'"
+                  >
                     {{ invoiceSaving() ? 'Consultando…' : invoiceRetryLabel(row.invoice) }}
                   </button>
                 }
