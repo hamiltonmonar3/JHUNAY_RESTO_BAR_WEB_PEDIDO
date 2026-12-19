@@ -9,10 +9,96 @@
 
   @if (errorMessage()) { <div class="error-banner" role="alert">{{ errorMessage() }}</div> }
   <section class="admin-section" aria-label="Reservas registradas">
-    <div class="admin-toolbar"><span>{{ reservations().length }} reservas</span></div>
+    <div class="admin-toolbar reservations-toolbar">
+      <span class="reservations-count"><strong>{{ reservations().length }}</strong> reservas registradas</span>
+      <div class="view-switcher" role="group" aria-label="Vista de reservas">
+        <button type="button" [class.active]="viewMode() === 'table'" (click)="setViewMode('table')">Tabla</button>
+        <button type="button" [class.active]="viewMode() === 'calendar'" (click)="setViewMode('calendar')">Calendario</button>
+      </div>
+    </div>
     @if (loading()) { <div class="empty-state">Cargando reservas…</div> }
-    @else if (reservations().length === 0) { <div class="empty-state">Aún no hay reservas registradas.</div> }
-    @else {
+    @else if (viewMode() === 'calendar') {
+      <div class="reservations-calendar">
+        <header class="calendar-header">
+          <button class="quiet-button" type="button" (click)="changeCalendarPeriod(-1)" aria-label="Periodo anterior">‹</button>
+          <h2>{{ calendarPeriodLabel() }}</h2>
+          <button class="quiet-button" type="button" (click)="changeCalendarPeriod(1)" aria-label="Periodo siguiente">›</button>
+        </header>
+        <div class="calendar-scale-switcher" role="group" aria-label="Escala del calendario">
+          <button type="button" [class.active]="calendarScale() === 'day'" (click)="setCalendarScale('day')">Día</button>
+          <button type="button" [class.active]="calendarScale() === 'week'" (click)="setCalendarScale('week')">Semana</button>
+          <button type="button" [class.active]="calendarScale() === 'month'" (click)="setCalendarScale('month')">Mes</button>
+        </div>
+        @if (calendarScale() === 'day') {
+          <div class="calendar-day-agenda">
+            <div class="calendar-agenda-heading">
+              <strong>{{ calendarPeriodLabel() }}</strong>
+              <span>{{ reservationCountLabel(reservationsForDate(calendarDate())) }}</span>
+            </div>
+            @for (reservation of reservationsForDate(calendarDate()); track reservation.id) {
+              <button type="button" class="calendar-agenda-item" (click)="openForm(reservation)">
+                <strong class="agenda-time">{{ formatTime(reservation.reservation_time) }}</strong>
+                <span class="agenda-copy">
+                  <strong>{{ reservation.customer_name }}</strong>
+                  <small>Mesa {{ tableNumber(reservation.table_id) }} · {{ reservation.people_count }} personas</small>
+                </span>
+                <span class="agenda-arrow">›</span>
+              </button>
+            } @empty {
+              <div class="calendar-agenda-empty">No hay reservas para este día.</div>
+            }
+          </div>
+        }
+        @else if (calendarScale() === 'week') {
+          <div class="calendar-week-view">
+            @for (day of weekDays(); track day.toISOString()) {
+              <section class="calendar-week-day" [class.today]="isToday(day)">
+                <header>
+                  <span>{{ weekDayLabel(day) }}</span>
+                  <strong>{{ dayNumber(day) }}</strong>
+                  <small>{{ reservationCountLabel(reservationsForDate(day)) }}</small>
+                </header>
+                <div class="calendar-week-reservations">
+                  @for (reservation of reservationsForDate(day); track reservation.id) {
+                    <button type="button" class="calendar-reservation" (click)="openForm(reservation)">
+                      <strong>{{ formatTime(reservation.reservation_time) }}</strong>
+                      <span>{{ reservation.customer_name }}</span>
+                      <small>Mesa {{ tableNumber(reservation.table_id) }}</small>
+                    </button>
+                  }
+                </div>
+              </section>
+            }
+          </div>
+        } @else {
+          <div class="calendar-weekdays" aria-hidden="true">
+            <span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span><span>Dom</span>
+          </div>
+          <div class="calendar-grid">
+            @for (day of calendarDays(); track $index) {
+              @if (day; as calendarDay) {
+                <div class="calendar-day" [class.today]="isToday(calendarDay)">
+                  <span class="calendar-day-number">{{ dayNumber(calendarDay) }}</span>
+                  <div class="calendar-reservations">
+                    @for (reservation of reservationsForDate(calendarDay); track reservation.id) {
+                      <button type="button" class="calendar-reservation" (click)="openForm(reservation)" [title]="reservation.customer_name">
+                        <strong>{{ formatTime(reservation.reservation_time) }}</strong>
+                        <span>{{ reservation.customer_name }}</span>
+                        <small>Mesa {{ tableNumber(reservation.table_id) }}</small>
+                      </button>
+                    }
+                  </div>
+                </div>
+              } @else {
+                <div class="calendar-day empty"></div>
+              }
+            }
+          </div>
+        }
+      </div>
+    } @else if (reservations().length === 0) {
+      <div class="empty-state">Aún no hay reservas registradas.</div>
+    } @else {
       <div class="table-scroll"><table>
         <thead><tr><th>Cliente</th><th>Mesa</th><th>Fecha</th><th>Hora</th><th>Personas</th><th>Abono</th><th>Método</th><th>Contacto</th><th>Detalle</th><th>Estado</th><th class="actions-heading">Acciones</th></tr></thead>
         <tbody>
@@ -26,7 +112,12 @@
               <td>{{ formatDeposit(reservation.deposit) }}</td>
               <td>{{ paymentMethodLabel(reservation.deposit_payment_method) }}</td>
               <td>{{ reservation.phone || '—' }}</td>
-              <td>{{ reservation.notes || '—' }}</td>
+              <td class="reservation-detail-cell">
+                <button class="reservation-detail-preview" type="button"
+                  (click)="openReservationDetail(reservation)">
+                  <span>{{ reservation.notes || '—' }}</span>
+                </button>
+              </td>
               <td>
                 <select
                   class="reservation-status-select"
@@ -62,6 +153,25 @@
   </section>
 </section>
 
+@if (detailReservation(); as reservation) {
+  <div class="reservation-detail-backdrop" (click)="closeReservationDetail()">
+    <section class="reservation-detail-modal" role="dialog" aria-modal="true"
+      aria-labelledby="reservation-detail-title" (click)="$event.stopPropagation()">
+      <header class="reservation-detail-heading">
+        <div>
+          <span>Reserva de {{ reservation.customer_name }}</span>
+          <h2 id="reservation-detail-title">Detalle</h2>
+        </div>
+        <button class="quiet-button" type="button" (click)="closeReservationDetail()" aria-label="Cerrar detalle">×</button>
+      </header>
+      <div class="reservation-detail-content">{{ reservation.notes || '—' }}</div>
+      <footer class="reservation-detail-footer">
+        <button class="primary-button" type="button" (click)="closeReservationDetail()">Cerrar</button>
+      </footer>
+    </section>
+  </div>
+}
+
 @if (showForm()) {
   <div class="modal-backdrop admin-backdrop" (click)="closeForm()">
     <section class="admin-modal reservation-modal" role="dialog" aria-modal="true" aria-labelledby="reservation-form-title" (click)="$event.stopPropagation()">
@@ -70,7 +180,11 @@
         <label>Nombre del cliente<input name="customerName" required maxlength="150" autocomplete="name" [(ngModel)]="customerName" /></label>
         <div class="admin-form-grid">
           <label>Teléfono de contacto (opcional)<input name="phone" type="tel" maxlength="30" autocomplete="tel" [(ngModel)]="phone" /></label>
-          <label>Mesa<select name="tableId" required [(ngModel)]="tableId"><option [ngValue]="null" disabled>Seleccionar mesa</option>@for (table of availableTables(); track table.id) { <option [ngValue]="table.id">{{ table.table_number }}</option> }</select></label>
+          <label>Mesa<select name="tableId" required [(ngModel)]="tableId">
+            <option [ngValue]="null" disabled>Seleccionar mesa</option>
+            <option [ngValue]="-1">A domicilio</option>
+            @for (table of availableTables(); track table.id) { <option [ngValue]="table.id">{{ table.table_number }}</option> }
+          </select></label>
         </div>
         <div class="admin-form-grid">
           <label>Día<input name="reservationDate" type="date" required [(ngModel)]="reservationDate" /></label>
@@ -78,7 +192,7 @@
         </div>
         <div class="admin-form-grid">
           <label>Número de personas<input name="peopleCount" type="number" min="1" step="1" required [(ngModel)]="peopleCount" /></label>
-          <label>Abono (opcional)<input name="deposit" type="number" min="0" step="0.01" placeholder="0.00" [disabled]="reservationId !== null" [(ngModel)]="deposit" /></label>
+          <label>Abono (opcional)<input name="deposit" type="number" min="0" step="0.01" placeholder="0.00" [(ngModel)]="deposit" /></label>
         </div>
         @if (deposit && deposit > 0) {
           @if (reservationId === null) {
@@ -87,13 +201,77 @@
               <option value="efectivo">Efectivo</option>
               <option value="transferencia">Transferencia</option>
             </select></label>
-            <small class="deposit-note">Se sumará a los ingresos adicionales de la caja abierta.</small>
+            <small class="deposit-note">Se registrará como ingreso adicional, sin necesidad de tener la caja abierta.</small>
           } @else {
-            <label>Método del abono<input name="depositPaymentMethodDisplay" [value]="paymentMethodLabel(depositPaymentMethod)" disabled /></label>
-            <small class="deposit-note">El abono ya registrado no se puede modificar desde la edición.</small>
+            <label>Método del abono<select name="depositPaymentMethod" required [(ngModel)]="depositPaymentMethod">
+              <option [ngValue]="null" disabled>Seleccionar método</option>
+              <option value="efectivo">Efectivo</option>
+              <option value="transferencia">Transferencia</option>
+            </select></label>
           }
         }
-        <label>Notas (opcional)<textarea name="notes" rows="1" maxlength="500" [(ngModel)]="notes"></textarea></label>
+        <div class="reservation-product-grid">
+          <div class="reservation-product-picker">
+            <label>Plato del menú (opcional)</label>
+            <div class="reservation-product-picker-control">
+              <button class="table-picker-trigger" type="button" aria-haspopup="true"
+                [attr.aria-expanded]="productPickerOpen"
+                (click)="productPickerOpen = !productPickerOpen"
+                (keydown.escape)="productPickerOpen = false">
+                <span class="table-trigger-label">{{ selectedProductName() }}</span>
+                <span class="table-chevron" aria-hidden="true">▼</span>
+              </button>
+              @if (productPickerOpen) {
+                <div class="table-picker-menu">
+                  <label class="table-search">
+                    <span aria-hidden="true">⌕</span>
+                    <input type="search" name="productFilter" aria-label="Buscar producto del menú"
+                      placeholder="Escribe el nombre del producto" autocomplete="off"
+                      [ngModel]="productFilter" (ngModelChange)="updateProductFilter($event)" />
+                  </label>
+                  <div class="reservation-product-options" role="listbox" aria-label="Productos del menú">
+                    <button class="table-option" type="button" role="option"
+                      (click)="clearSelectedProduct()">Sin plato seleccionado</button>
+                    @for (product of filteredMenuProducts(); track product.id) {
+                      <button class="table-option" type="button" role="option"
+                        (click)="selectProduct(product)">
+                        <span>{{ product.name }}</span>
+                        <strong>{{ formatCurrency(product.price) }}</strong>
+                      </button>
+                    } @empty {
+                      <span class="reservation-product-empty">Sin coincidencias</span>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+        @if (orderLines.length > 0) {
+          <div class="reservation-order-lines" aria-label="Platos seleccionados">
+            @for (line of orderLines; track line.productId) {
+              <div class="reservation-order-line">
+                <span>
+                  {{ productName(line.productId) }}
+                  <small>{{ formatProductPrice(line.productId) }} c/u · {{ formatCurrency(orderLineSubtotal(line)) }}</small>
+                </span>
+                <label>Cantidad<input type="number" min="1" step="1"
+                  [name]="'reservationProductQuantity-' + line.productId"
+                  [ngModel]="line.quantity"
+                  (ngModelChange)="updateOrderLineQuantity(line.productId, $event)" /></label>
+                <button type="button" (click)="removeOrderLine(line.productId)" aria-label="Quitar plato">×</button>
+              </div>
+            }
+            <div class="reservation-order-totals">
+              <span>Total: <strong>{{ formatCurrency(orderTotal()) }}</strong></span>
+              @if (orderDeposit() > 0) {
+                <span>Abono: <strong>{{ formatCurrency(orderDeposit()) }}</strong></span>
+                <span>Resto: <strong>{{ formatCurrency(orderBalance()) }}</strong></span>
+              }
+            </div>
+          </div>
+        }
+        <label>Notas (opcional)<textarea name="notes" rows="1" maxlength="5000" [(ngModel)]="notes" (input)="resizeNotes($event)"></textarea></label>
         <footer class="modal-footer"><button class="secondary-button" type="button" (click)="closeForm()">Cancelar</button><button class="primary-button" type="submit" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar reserva' }}</button></footer>
       </form>
     </section>

@@ -208,6 +208,11 @@ a:focus-visible {
 		background: white;
 		color: var(--green);
 	}
+
+	.nav-badge.reservation-count-badge {
+		background: #d94f12;
+		color: white;
+	}
 }
 
 .sidebar-footer {
@@ -438,6 +443,49 @@ td { height: 48px; padding: 6px 13px; border-top: 1px solid #302720; color: #d5c
 .sales-page .additional-income-summary .income-summary-icon svg { width: 19px; height: 19px; }
 .sales-page .additional-income-summary .income-summary-card--total strong { color: var(--summary-color); }
 .detail-backdrop { z-index: 12; }
+.sales-page > .modal-backdrop.confirm-backdrop {
+	position: fixed !important;
+	z-index: 9999 !important;
+	top: 0 !important;
+	right: 0 !important;
+	bottom: 0 !important;
+	left: 0 !important;
+	width: 100vw !important;
+	height: 100dvh !important;
+	display: grid !important;
+	place-items: center !important;
+	margin: 0 !important;
+	overflow-y: auto !important;
+	padding: 20px !important;
+	background: rgba(35, 30, 26, 0.58) !important;
+	backdrop-filter: blur(4px) !important;
+	-webkit-backdrop-filter: blur(4px) !important;
+}
+.sales-page > .modal-backdrop.confirm-backdrop > .delete-served-modal {
+	position: relative !important;
+	z-index: 10000 !important;
+	width: min(92vw, 460px) !important;
+	max-height: calc(100dvh - 40px) !important;
+	margin: auto !important;
+	overflow-y: auto !important;
+}
+.delete-served-dialog {
+	position: fixed !important;
+	inset: 0 !important;
+	width: 100vw !important;
+	height: 100dvh !important;
+	margin: 0 !important;
+	padding: 20px !important;
+	display: grid !important;
+	place-items: center !important;
+	box-sizing: border-box !important;
+	border: 0 !important;
+	background: transparent !important;
+	overflow-y: auto !important;
+}
+.delete-served-dialog > .delete-served-modal {
+	margin: auto !important;
+}
 .order-detail-modal { width: min(100%, 660px); max-height: min(90dvh, 760px); overflow-y: auto; padding: 22px; border: 1px solid var(--line); background: var(--paper); box-shadow: 0 18px 60px #0008; }
 .detail-heading { margin-bottom: 12px; }
 .detail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 18px; padding-bottom: 16px; color: var(--muted); font-size: 11px; }

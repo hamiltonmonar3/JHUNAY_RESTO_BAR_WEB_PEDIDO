@@ -217,6 +217,10 @@ export class SalesPage implements OnDestroy, OnInit {
   private readonly servedTimeFormatter = new Intl.DateTimeFormat('es-EC', { hour: 'numeric', minute: '2-digit' });
 
   protected readonly profile = signal<StaffProfile | null>(null);
+  protected readonly orderToDelete = signal<ServedOrder | null>(null);
+  protected readonly deleteKey = signal('');
+  protected readonly deleteError = signal('');
+  protected readonly deletingOrderId = signal<number | null>(null);
   protected readonly paidOrders = signal<SaleRecord[]>([]);
   protected readonly splitPaymentTenders = signal<SplitTenderSale[]>([]);
   protected readonly servedOrders = signal<ServedOrder[]>([]);
@@ -423,6 +427,73 @@ export class SalesPage implements OnDestroy, OnInit {
   private nextTenderId = 1;
   private nextCorrectionTenderId = 1;
   protected readonly isAdmin = computed(() => this.profile()?.role === 'Administrador');
+
+  protected requestDeleteServedOrder(order: ServedOrder): void {
+    if (this.profile()?.role !== 'Administrador') return;
+    this.orderToDelete.set(order);
+    this.deleteKey.set('');
+    this.deleteError.set('');
+    setTimeout(() => {
+      const dialog = document.querySelector<HTMLDialogElement>('.delete-served-dialog');
+      if (dialog && !dialog.open) dialog.showModal();
+    }, 0);
+  }
+
+  protected closeDeleteServedOrder(): void {
+    if (this.deletingOrderId() !== null) return;
+    document.querySelector<HTMLDialogElement>('.delete-served-dialog')?.close();
+    this.orderToDelete.set(null);
+    this.deleteKey.set('');
+    this.deleteError.set('');
+  }
+
+  protected closeDeleteDialogFromBackdrop(event: MouseEvent): void {
+    if (event.target === event.currentTarget) this.closeDeleteServedOrder();
+  }
+
+  protected cancelDeleteDialog(event: Event): void {
+    event.preventDefault();
+    this.closeDeleteServedOrder();
+  }
+
+  protected async confirmDeleteServedOrder(): Promise<void> {
+    const order = this.orderToDelete();
+    if (!order || this.deletingOrderId() !== null) return;
+    if (!this.deleteKey()) {
+      this.deleteError.set('Ingresa la clave de eliminación.');
+      return;
+    }
+
+    this.deletingOrderId.set(order.id);
+    this.deleteError.set('');
+    try {
+      await this.ordersService.deleteServedOrder(order.id, this.deleteKey());
+      document.querySelector<HTMLDialogElement>('.delete-served-dialog')?.close();
+      this.orderToDelete.set(null);
+      this.deleteKey.set('');
+      await this.refreshServedOrders();
+    } catch (error) {
+      if (error instanceof Error) {
+        this.deleteError.set(error.message);
+      } else if (typeof error === 'object' && error !== null) {
+        const candidate = error as {
+          message?: unknown;
+          details?: unknown;
+          error_description?: unknown;
+          context?: { error?: unknown; statusText?: unknown };
+        };
+        const contextError = candidate.context?.error;
+        const message = [candidate.message, candidate.details, candidate.error_description,
+          typeof contextError === 'string' ? contextError : undefined]
+          .find((value): value is string => typeof value === 'string' && value.trim().length > 0);
+        this.deleteError.set(message ?? 'No se pudo eliminar el pedido.');
+      } else {
+        this.deleteError.set('No se pudo eliminar el pedido.');
+      }
+    } finally {
+      this.deletingOrderId.set(null);
+    }
+  }
 
   protected readonly activeTab = signal<SalesTab>('ventas');
 

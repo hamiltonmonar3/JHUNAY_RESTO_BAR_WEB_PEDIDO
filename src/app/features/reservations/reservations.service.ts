@@ -20,7 +20,7 @@ export type ReservationStatus = 'pendiente' | 'realizada' | 'cancelada';
 
 export interface ReservationInput {
   id: number | null;
-  table_id: number;
+  table_id: number | null;
   customer_name: string;
   phone: string | null;
   reservation_date: string;
@@ -35,18 +35,11 @@ export interface ReservationInput {
 export class ReservationsService {
   private readonly supabase = inject(SupabaseService);
 
-  async countToday(): Promise<number> {
-    const today = new Date();
-    const reservationDate = [
-      today.getFullYear(),
-      String(today.getMonth() + 1).padStart(2, '0'),
-      String(today.getDate()).padStart(2, '0'),
-    ].join('-');
+  async countActive(): Promise<number> {
     const { count, error } = await this.requireClient()
       .from('reservations')
       .select('id', { count: 'exact', head: true })
-      .eq('reservation_date', reservationDate)
-      .neq('status', 'cancelada');
+      .eq('status', 'pendiente');
 
     if (error) throw error;
     return count ?? 0;

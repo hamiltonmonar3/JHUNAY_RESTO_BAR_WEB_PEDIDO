@@ -69,8 +69,8 @@
           <a routerLink="/reservas" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
             <span class="nav-icon" aria-hidden="true">📅</span>
             <span class="nav-text">Reservas</span>
-            @if (todayReservationCount() !== null) {
-              <span class="nav-badge accent">{{ todayReservationCount() }}</span>
+            @if (activeReservationCount() !== null) {
+              <span class="nav-badge accent reservation-count-badge" [attr.title]="activeReservationCount() + ' reservas activas'">{{ activeReservationCount() }}</span>
             }
           </a>
         }

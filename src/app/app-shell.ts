@@ -26,7 +26,7 @@ export class AppShell implements OnDestroy, OnInit {
   protected readonly profile = signal<StaffProfile | null>(null);
   protected readonly todayOrderCount = signal<number | null>(null);
   protected readonly todaySalesCount = signal<number | null>(null);
-  protected readonly todayReservationCount = signal<number | null>(null);
+  protected readonly activeReservationCount = signal<number | null>(null);
   protected readonly freeTableCount = signal<number | null>(null);
   protected readonly navigationCountError = signal(false);
   protected readonly logoutError = signal('');
@@ -95,26 +95,26 @@ export class AppShell implements OnDestroy, OnInit {
     if (this.profile()?.role === 'Auditor') {
       this.todayOrderCount.set(null);
       this.todaySalesCount.set(null);
-      this.todayReservationCount.set(null);
+      this.activeReservationCount.set(null);
       this.freeTableCount.set(null);
       return;
     }
     try {
-      const [todayOrders, todaySales, todayReservations, freeTables] = await Promise.all([
+      const [todayOrders, todaySales, activeReservations, freeTables] = await Promise.all([
         this.ordersService.countToday(),
         this.salesService.countPaidToday(),
-        this.reservationsService.countToday(),
+        this.reservationsService.countActive(),
         this.tablesService.countFree(),
       ]);
       this.todayOrderCount.set(todayOrders);
       this.todaySalesCount.set(todaySales);
-      this.todayReservationCount.set(todayReservations);
+      this.activeReservationCount.set(activeReservations);
       this.freeTableCount.set(freeTables);
       this.navigationCountError.set(false);
     } catch (error) {
       this.todayOrderCount.set(null);
       this.todaySalesCount.set(null);
-      this.todayReservationCount.set(null);
+      this.activeReservationCount.set(null);
       this.freeTableCount.set(null);
       this.navigationCountError.set(true);
       console.error('No se pudieron actualizar los contadores de navegación desde Supabase.', error);

@@ -659,14 +659,40 @@ export class SalesService {
       .order('created_at', { ascending: false });
     const { data, error } = await query;
     if (error) throw error;
-    return ((data ?? []) as unknown as CashClosureIncomeEntry[])
+
+    const { data: reservationData, error: reservationError } = await client
+      .from('reservation_deposit_incomes')
+      .select('id, reservation_id, user_id, payment_method, amount, description, created_at')
+      .gte('created_at', startIso)
+      .lt('created_at', endIso)
+      .order('created_at', { ascending: false });
+    if (reservationError) throw reservationError;
+
+    const reservationEntries = (reservationData ?? []).map((entry) => ({
+      id: Number(entry.id),
+      cash_closure_id: null,
+      reservation_id: Number(entry.reservation_id),
+      user_id: entry.user_id === null ? null : Number(entry.user_id),
+      source: 'reserva' as const,
+      payment_method: entry.payment_method as 'efectivo' | 'transferencia',
+      expense_period: 'day' as const,
+      amount: Number(entry.amount),
+      description: String(entry.description),
+      created_at: String(entry.created_at),
+    }));
+
+    const entries = ((data ?? []) as unknown as CashClosureIncomeEntry[])
       .filter((entry) => cashClosureId === undefined
         || entry.expense_period !== 'day'
-        || entry.cash_closure_id === cashClosureId)
+        || entry.cash_closure_id === cashClosureId
+        || entry.cash_closure_id === null)
       .map((entry) => ({
         ...entry,
         amount: Number(entry.amount),
       }));
+
+    return [...entries, ...reservationEntries]
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
   }
 
   private normalizeClosure(closure: CashClosure): CashClosure {
